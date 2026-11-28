@@ -32,12 +32,15 @@ displayxr-installer/
 │   ├── build-bundle.bat                       ← Windows: makensis
 │   ├── build-bundle-linux.sh                  ← Linux: .debs + install.sh in a tarball
 │   ├── check_bundle_coverage.ps1              ← every pin is chained, or unbundled for a stated reason
+│   ├── macos_sign_notarize.sh                 ← verbatim copy of the runtime's Developer ID / notary script
+│   ├── audit-pkg-signatures.sh                ← would notarization accept this .pkg? names the bad component
 │   ├── leia_conversion_gate.ps1               ← when the bundle chains leia_conversion (Windows + coverage check)
 │   └── lib/
 │       ├── fetch-components.sh                ← curls runtime repo's components.sh at $RUNTIME_TAG
 │       └── leia-conversion-gate.sh            ← the same rule for the bash build scripts
 └── .github/workflows/
-    ├── publish-bundle.yml                     ← workflow_dispatch, releases the bundle
+    ├── publish-bundle.yml                     ← workflow_dispatch, releases the bundle (signs + notarizes the .pkg)
+    ├── sign-macos-bundle.yml                  ← workflow_dispatch: re-sign an existing release's .pkg
     └── build-bundle.yml                       ← per-PR validation
 ```
 
@@ -151,5 +154,8 @@ Full design rationale:
 
 - **Don't strip ad-hoc signatures** from macOS dylibs when re-wrapping the runtime `.pkg`. `pkgutil --expand` / `pkgutil --flatten` preserve signatures by default; do NOT add `install_name_tool` or `codesign --remove-signature` to the build flow. Regression of `DisplayXR/displayxr-runtime#279` would SIGKILL the installed runtime at `dlopen`. The build script verifies the runtime payload's presence after re-wrap; extend that check if you change the rewrap flow.
 - **Don't auto-fire `publish-bundle.yml`.** It's `workflow_dispatch` for a reason (compat-test gate). The `assert-versions-in-sync` job exists to *fail-fast* on drift, not to repair pins.
-- **Don't sign anything.** v1 ships unsigned (#280 / #281 in runtime repo are parallel work). When those land, signing gets a small CI block; until then, no `codesign` / `signtool` calls.
+- **Signing: the .exe post-hoc, the .pkg in CI — and the build never re-signs a component.**
+  - Windows `.exe`: signed after publishing by `/installer-release` Phase 4.5 (EV cert on the signing provider's runner). No `signtool` here.
+  - macOS `.pkg` (#280): `publish-bundle.yml`'s `build-macos` productsigns, notarizes and staples the finished bundle with the org Apple secrets and `scripts/macos_sign_notarize.sh` (a **verbatim copy** of `displayxr-runtime/scripts/macos_sign_notarize.sh` — the script handles the `.p12`s, so changes to it are reviewed here rather than arriving via an unreviewed `versions.json` mirror commit; re-copy it when the runtime's changes). Soft like the runtime: missing secrets / a notary failure ship the unsigned `.pkg` with a warning. Re-sign an existing release with `gh workflow run sign-macos-bundle.yml -f tag=vX.Y.Z`.
+  - **Notarization rejects the bundle if any component's Mach-O is not Developer ID + hardened runtime + timestamp.** `scripts/audit-pkg-signatures.sh` checks before submitting and names the component; the fix belongs in that component's own release (sign it there, like the runtime and mediaplayer demo do). Never `codesign` component payloads in this repo — re-signing would also mean rebuilding their payloads, which is the #279 hazard above.
 - **Exception: the Android installer APK is release-signed, with ONE key, forever.** `DisplayXR-Installer-<ver>.apk` is signed in CI with the key in the GitHub environment `android-installer-release` (main-only), and every publish path refuses an APK whose signer is not the pin in `android-installer/release-signing-cert.sha256` (`android-installer/scripts/verify-release-signature.sh`). Never "fix" a failing release by editing the pin or falling back to the debug key: a different key cannot update the copies already on tablets. Design, rotation and backup: `android-installer/README.md` § *Signing*.
