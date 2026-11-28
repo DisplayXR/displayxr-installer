@@ -30,7 +30,75 @@ jobs:
       - name: Build macOS bundle (validation only)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: ./scripts/build-bundle.sh --version "v0.0.0-ci.${{ github.run_number }}"
+        run: ./scripts/build-bundle.sh --keep-stage --version "v0.0.0-ci.${{ github.run_number }}"
+
+      # Would Apple notarize this bundle? Advisory here (the release job decides):
+      # lists every component whose Mach-O is not Developer ID + hardened + timestamped.
+      - name: Notarization audit of the component payloads (advisory)
+        run: |
+          set -uo pipefail
+          PKG=$(find _out -maxdepth 1 -name 'DisplayXRBundle-*.pkg' -type f | head -1)
+          if ./scripts/audit-pkg-signatures.sh "$PKG" | tee "$RUNNER_TEMP/audit.txt"; then
+            RES="every component is notarizable"
+          else
+            RES="NOT notarizable as built: $(sed -n 's/^FAIL [^:]*:\([^ ]*\) .*/\1/p' "$RUNNER_TEMP/audit.txt" | paste -sd, -)"
+            echo "::warning title=macOS bundle not notarizable::$RES — publish-bundle.yml would ship it unsigned."
+          fi
+          { echo "### macOS bundle notarization audit"; echo; echo "**$RES**"; echo; echo '```'; cat "$RUNNER_TEMP/audit.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      # The signing path otherwise runs only at release time. On PRs from this repo
+      # (org secrets are not given to forks), prove it end to end: keychain import →
+      # productsign → notarytool → staple → Gatekeeper, on a probe product archive of
+      # the components that pass the audit. Advisory: an Apple outage warns, never reds a PR.
+      - name: Import signing identities (notarization probe)
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        id: keychain
+        env:
+          MACOS_APP_CERT_P12: ${{ secrets.MACOS_APP_CERT_P12 }}
+          MACOS_APP_CERT_PASSWORD: ${{ secrets.MACOS_APP_CERT_PASSWORD }}
+          MACOS_INSTALLER_CERT_P12: ${{ secrets.MACOS_INSTALLER_CERT_P12 }}
+          MACOS_INSTALLER_CERT_PASSWORD: ${{ secrets.MACOS_INSTALLER_CERT_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_NOTARY_KEY_P8: ${{ secrets.APPLE_NOTARY_KEY_P8 }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+        run: |
+          if ! MISSING=$(./scripts/macos_sign_notarize.sh ci-secrets-check); then
+            echo "::warning::notarization probe skipped — org secrets not available: $MISSING"
+            echo "sign=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if ./scripts/macos_sign_notarize.sh ci-keychain-setup --env-out "$GITHUB_ENV"; then
+            echo "sign=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::notarization probe skipped — importing the signing identities failed (see log)"
+            echo "sign=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Notarization probe (signable components)
+        if: steps.keychain.outputs.sign == 'true'
+        timeout-minutes: 45
+        run: |
+          set -uo pipefail
+          LIST="$RUNNER_TEMP/passing.txt"; : > "$LIST"
+          ./scripts/audit-pkg-signatures.sh --passing-out "$LIST" _stage/components/*.pkg || true
+          ARGS=(); while IFS= read -r p; do [ -n "$p" ] && ARGS+=(--package "$p"); done < "$LIST"
+          if [ ${#ARGS[@]} -eq 0 ]; then echo "::warning::notarization probe: no component passes the audit"; exit 0; fi
+          PROBE="$RUNNER_TEMP/probe/DisplayXRBundle-probe.pkg"; mkdir -p "$(dirname "$PROBE")"
+          productbuild "${ARGS[@]}" "$PROBE"
+          echo "probe: $(basename "$PROBE") from $(xargs -n1 basename < "$LIST" | paste -sd' ' -)"
+          if ./scripts/macos_sign_notarize.sh finalize-pkg "$PROBE" && ./scripts/macos_sign_notarize.sh verify-pkg "$PROBE"; then
+            RES="Accepted — signed, notarized, stapled, Gatekeeper OK"
+          else
+            RES="FAILED (see log)"; echo "::warning::notarization probe failed — the release signing path may be broken"
+          fi
+          { echo "### Notarization probe"; echo; echo "Components: $(xargs -n1 basename < "$LIST" | paste -sd' ' -)"; echo; echo "**$RES**"; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Delete temporary signing keychain
+        if: always()
+        run: |
+          if [ -x scripts/macos_sign_notarize.sh ]; then
+            ./scripts/macos_sign_notarize.sh ci-keychain-teardown
+          fi
 
       - uses: actions/upload-artifact@v6
         with:
