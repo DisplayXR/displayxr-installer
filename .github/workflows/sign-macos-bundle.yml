@@ -1,0 +1,244 @@
+name: Sign macOS bundle
+
+# Re-sign an EXISTING release's macOS bundle: download DisplayXRBundle-<ver>.pkg
+# from the release, Developer ID sign + notarize + staple it, verify it, upload it
+# over the release asset, and refresh its line in SHA256SUMS (#280).
+#
+# For releases that shipped the .pkg unsigned: every bundle before this workflow
+# existed, and any publish-bundle.yml run whose build-macos signing fell back to
+# unsigned (secrets missing, a component not notarizable, a notary outage).
+# New releases are signed inside publish-bundle.yml and need none of this.
+#
+#   gh workflow run sign-macos-bundle.yml -R DisplayXR/displayxr-installer -f tag=v2.9.46
+#
+# Invariants, ported from the Windows .exe re-sign (/installer-release Phase 4.5):
+#   - the download is proved WHOLE (size == the release asset's) before signing,
+#     and its sha256 must match the release's SHA256SUMS line: we only ever sign
+#     the bytes that were published;
+#   - the signed file must be larger than the original (a signature only adds);
+#   - the upload is retried and proved by size; if it never lands, the original
+#     is put back, so the release is never left without a .pkg;
+#   - a failure before the upload leaves the release untouched.
+# Unlike publish-bundle.yml (where signing never gates publishing), this job goes
+# RED when it could not sign: signing is its only purpose, and red is the signal.
+#
+# Must not run at the same time as /installer-release Phase 4.5.3 on the same tag:
+# both rewrite SHA256SUMS (read-modify-upload), and the later upload would drop the
+# other's line. The concurrency group below serialises this workflow with itself.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing bundle release tag whose DisplayXRBundle-*.pkg to sign (vX.Y.Z)"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sign-macos-bundle-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  sign:
+    runs-on: macos-15
+    timeout-minutes: 75
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+      R: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Download the release's .pkg (size-verified)
+        id: dl
+        run: |
+          set -euo pipefail
+          ASSETS=$(gh release view "$TAG" -R "$R" --json assets \
+                    --jq '.assets[] | select(.name | test("^DisplayXRBundle-.*\\.pkg$")) | "\(.name) \(.size)"')
+          [ "$(printf '%s\n' "$ASSETS" | grep -c .)" -eq 1 ] \
+            || { echo "::error::expected exactly one DisplayXRBundle-*.pkg on $TAG, found: ${ASSETS:-none}"; exit 1; }
+          PKG=${ASSETS% *}; ORIG=${ASSETS##* }
+          echo "release asset: $PKG ($ORIG bytes)"
+          IN="$RUNNER_TEMP/in"; HAVE=""
+          for i in 1 2 3 4; do
+            rm -rf "$IN"
+            if gh release download "$TAG" -R "$R" -p "$PKG" -D "$IN"; then
+              HAVE=$(stat -f%z "$IN/$PKG" 2>/dev/null || echo 0)
+              [ "$HAVE" = "$ORIG" ] && break
+            fi
+            echo "download attempt $i: got ${HAVE:-nothing}, release asset is $ORIG bytes — retrying"; HAVE=""; sleep $((i * 15))
+          done
+          [ "$HAVE" = "$ORIG" ] || { echo "::error::could not download the whole $PKG (${HAVE:-nothing} vs $ORIG bytes) — NOT signing; the release is untouched."; exit 1; }
+          mkdir -p "$RUNNER_TEMP/original" && cp "$IN/$PKG" "$RUNNER_TEMP/original/$PKG"
+          { echo "pkg=$PKG"; echo "orig=$ORIG"; echo "in=$IN/$PKG"; } >> "$GITHUB_OUTPUT"
+
+      - name: Already notarized?
+        id: already
+        env:
+          IN: ${{ steps.dl.outputs.in }}
+        run: |
+          if ./scripts/macos_sign_notarize.sh verify-pkg "$IN" >/dev/null 2>&1; then
+            echo "::notice::$(basename "$IN") on $TAG is already Developer ID signed, notarized and stapled — nothing to do."
+            echo "done=true" >> "$GITHUB_OUTPUT"
+          else
+            pkgutil --check-signature "$IN" 2>&1 | head -3 || true
+            echo "done=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The bytes we sign must be the bytes the release published: check against
+      # the release's own SHA256SUMS (absent on old releases — then size is all we have).
+      - name: Downloaded .pkg matches the release's SHA256SUMS
+        if: steps.already.outputs.done != 'true'
+        env:
+          PKG: ${{ steps.dl.outputs.pkg }}
+          IN: ${{ steps.dl.outputs.in }}
+        run: |
+          set -euo pipefail
+          K="$RUNNER_TEMP/sums-check"; rm -rf "$K"
+          if gh release download "$TAG" -R "$R" -p SHA256SUMS -D "$K" 2>/dev/null && [ -s "$K/SHA256SUMS" ]; then
+            WANT=$(awk -v f="$PKG" '$2==f || $2=="*"f {print $1}' "$K/SHA256SUMS")
+            GOT=$(shasum -a 256 "$IN" | cut -d' ' -f1)
+            if [ -z "$WANT" ]; then echo "::warning::SHA256SUMS on $TAG has no line for $PKG — relying on the size check"
+            elif [ "$WANT" != "$GOT" ]; then echo "::error::$PKG sha256 $GOT does not match SHA256SUMS ($WANT) — NOT signing; the release is untouched."; exit 1
+            else echo "sha256 matches SHA256SUMS: $GOT"; fi
+          else
+            echo "::warning::$TAG has no SHA256SUMS — relying on the size check"
+          fi
+
+      - name: Notarization audit of the component payloads
+        if: steps.already.outputs.done != 'true'
+        env:
+          IN: ${{ steps.dl.outputs.in }}
+        run: |
+          set -uo pipefail
+          if ! ./scripts/audit-pkg-signatures.sh "$IN" | tee "$RUNNER_TEMP/audit.txt"; then
+            FAILED=$(sed -n 's/^FAIL [^:]*:\([^ ]*\) .*/\1/p' "$RUNNER_TEMP/audit.txt" | paste -sd, -)
+            echo "::error title=Not notarizable::$TAG's bundle wraps component(s) with non-Developer-ID Mach-O: ${FAILED:-see log}. Notarization would reject it. Fix them at their own release, cut a new bundle; the release is untouched."
+            exit 1
+          fi
+
+      - name: Import signing identities into a temporary keychain
+        if: steps.already.outputs.done != 'true'
+        env:
+          MACOS_APP_CERT_P12: ${{ secrets.MACOS_APP_CERT_P12 }}
+          MACOS_APP_CERT_PASSWORD: ${{ secrets.MACOS_APP_CERT_PASSWORD }}
+          MACOS_INSTALLER_CERT_P12: ${{ secrets.MACOS_INSTALLER_CERT_P12 }}
+          MACOS_INSTALLER_CERT_PASSWORD: ${{ secrets.MACOS_INSTALLER_CERT_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_NOTARY_KEY_P8: ${{ secrets.APPLE_NOTARY_KEY_P8 }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+        run: |
+          if ! MISSING=$(./scripts/macos_sign_notarize.sh ci-secrets-check); then
+            echo "::error::org signing secrets not available to this repo: $MISSING — the release is untouched."
+            exit 1
+          fi
+          ./scripts/macos_sign_notarize.sh ci-keychain-setup --env-out "$GITHUB_ENV"
+
+      - name: Sign, notarize, staple and verify
+        if: steps.already.outputs.done != 'true'
+        id: sign
+        timeout-minutes: 45
+        env:
+          PKG: ${{ steps.dl.outputs.pkg }}
+          IN: ${{ steps.dl.outputs.in }}
+          ORIG: ${{ steps.dl.outputs.orig }}
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/signed/$PKG"; mkdir -p "$(dirname "$OUT")"
+          cp "$IN" "$OUT"
+          ./scripts/macos_sign_notarize.sh finalize-pkg "$OUT"
+          ./scripts/macos_sign_notarize.sh verify-pkg "$OUT"
+          WANT=$(stat -f%z "$OUT")
+          [ "$WANT" -gt "$ORIG" ] || { echo "::error::signed $PKG ($WANT bytes) is not larger than the original ($ORIG) — not uploading; the release is untouched."; exit 1; }
+          { echo "out=$OUT"; echo "size=$WANT"; echo "sha=$(shasum -a 256 "$OUT" | cut -d' ' -f1)"; } >> "$GITHUB_OUTPUT"
+
+      # `--clobber` deletes the asset, then uploads: a dropped upload would leave the
+      # release .pkg-less (bundle v2.3.11's .exe, twice). Retry, prove by size, and
+      # put the original back if the signed copy never lands.
+      - name: Upload the signed .pkg over the release asset (size-verified)
+        if: steps.already.outputs.done != 'true'
+        env:
+          PKG: ${{ steps.dl.outputs.pkg }}
+          OUT: ${{ steps.sign.outputs.out }}
+          WANT: ${{ steps.sign.outputs.size }}
+          ORIG: ${{ steps.dl.outputs.orig }}
+        run: |
+          set -uo pipefail
+          size_on_release() { gh release view "$TAG" -R "$R" --json assets --jq ".assets[] | select(.name==\"$PKG\") | .size" 2>/dev/null; }
+          GOT=""
+          for i in 1 2 3 4 5; do
+            gh release upload "$TAG" "$OUT" --clobber -R "$R" && sleep 5
+            GOT=$(size_on_release)
+            [ "$GOT" = "$WANT" ] && break
+            echo "upload attempt $i: on release=${GOT:-none} want=$WANT"; sleep $((i * 15))
+          done
+          if [ "$GOT" = "$WANT" ]; then
+            echo "::notice::$PKG on $TAG is now the signed + notarized + stapled build ($WANT bytes, was $ORIG)."
+            exit 0
+          fi
+          echo "::error::signed upload failed after 5 attempts — restoring the original .pkg so the release is not .pkg-less"
+          for i in 1 2 3; do
+            gh release upload "$TAG" "$RUNNER_TEMP/original/$PKG" --clobber -R "$R" && sleep 5
+            [ "$(size_on_release)" = "$ORIG" ] && { echo "original $PKG restored ($ORIG bytes)"; exit 1; }
+            sleep $((i * 15))
+          done
+          echo "::error::restore failed too — $TAG has NO usable $PKG. Upload $RUNNER_TEMP/original/$PKG by hand (or re-run this workflow)."
+          exit 1
+
+      - name: Refresh the .pkg line in SHA256SUMS
+        if: steps.already.outputs.done != 'true'
+        env:
+          PKG: ${{ steps.dl.outputs.pkg }}
+          NEW: ${{ steps.sign.outputs.sha }}
+        run: |
+          set -euo pipefail
+          K="$RUNNER_TEMP/sums"; rm -rf "$K"; mkdir -p "$K"
+          if gh release download "$TAG" -R "$R" -p SHA256SUMS -D "$K" 2>/dev/null && [ -s "$K/SHA256SUMS" ]; then
+            if awk -v f="$PKG" '$2==f || $2=="*"f {n=1} END {exit !n}' "$K/SHA256SUMS"; then
+              # Replace ONLY the .pkg line, in place — keeps the other lines and their order.
+              awk -v f="$PKG" -v h="$NEW" '$2==f || $2=="*"f {print h"  "f; next} {print}' "$K/SHA256SUMS" > "$K/new"
+            else
+              cp "$K/SHA256SUMS" "$K/new"; printf '%s  %s\n' "$NEW" "$PKG" >> "$K/new"
+            fi
+          else
+            echo "::warning::$TAG has no SHA256SUMS — publishing one with the .pkg line only"
+            printf '%s  %s\n' "$NEW" "$PKG" > "$K/new"
+          fi
+          mv "$K/new" "$K/SHA256SUMS"
+          echo "--- SHA256SUMS for $TAG ---"; cat "$K/SHA256SUMS"
+          for i in 1 2 3; do
+            rm -rf "$K/check"
+            gh release upload "$TAG" "$K/SHA256SUMS" --clobber -R "$R" \
+              && gh release download "$TAG" -R "$R" -p SHA256SUMS -D "$K/check" \
+              && cmp -s "$K/SHA256SUMS" "$K/check/SHA256SUMS" && { echo "SHA256SUMS refreshed and read back"; exit 0; }
+            sleep $((i * 15))
+          done
+          echo "::error::the signed .pkg is published but SHA256SUMS could not be refreshed — its .pkg line is stale. Upload this by hand:"; cat "$K/SHA256SUMS"
+          exit 1
+
+      - name: Summary
+        if: always()
+        env:
+          PKG: ${{ steps.dl.outputs.pkg }}
+          ORIG: ${{ steps.dl.outputs.orig }}
+          SIZE: ${{ steps.sign.outputs.size }}
+          SHA: ${{ steps.sign.outputs.sha }}
+          ALREADY: ${{ steps.already.outputs.done }}
+          JOB: ${{ job.status }}
+        run: |
+          { echo "### macOS bundle re-sign — $TAG"; echo
+            if [ "$ALREADY" = "true" ]; then echo "\`$PKG\` was already notarized; nothing changed."
+            elif [ "$JOB" = "success" ]; then echo "\`$PKG\`: **signed + notarized + stapled**, $ORIG → $SIZE bytes, sha256 \`$SHA\`; SHA256SUMS refreshed."
+            else echo "**Not completed** — see the failing step. A failure before the upload leaves the release untouched."; fi
+            [ -f "$RUNNER_TEMP/audit.txt" ] && { echo; echo '```'; cat "$RUNNER_TEMP/audit.txt"; echo '```'; }
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Delete temporary signing keychain
+        if: always()
+        run: |
+          if [ -x scripts/macos_sign_notarize.sh ]; then
+            ./scripts/macos_sign_notarize.sh ci-keychain-teardown
+          fi
