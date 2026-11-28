@@ -47,9 +47,18 @@ jobs:
           fi
           echo "versions.json matches displayxr-runtime/main — proceeding with bundle build."
 
+  # The macOS bundle .pkg is Developer ID signed, notarized and stapled HERE, on
+  # the hosted runner, with the org's Apple secrets (#280) — unlike the Windows
+  # .exe, whose EV cert lives on the signing provider's runner. Same posture as
+  # displayxr-runtime's build-macos.yml: signing never gates publishing. Missing
+  # secrets, an un-notarizable component or a notary failure each ship the
+  # UNSIGNED .pkg with a ::warning:: and a summary line; sign-macos-bundle.yml
+  # re-signs that release later (gh workflow run sign-macos-bundle.yml -f tag=…).
   build-macos:
     needs: assert-versions-in-sync
     runs-on: macos-15
+    outputs:
+      sign_result: ${{ steps.sigres.outputs.result }}
     steps:
       - uses: actions/checkout@v5
 
@@ -61,11 +70,116 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: ./scripts/build-bundle.sh --version "${{ inputs.tag }}"
 
+      # Notarization rejects the bundle if ANY Mach-O inside any component is not
+      # Developer ID + hardened runtime + timestamp. The components are signed (or
+      # not) at their own releases; this names the one that would be rejected,
+      # instead of a notary round trip ending in "Invalid".
+      - name: Notarization audit of the component payloads
+        id: audit
+        run: |
+          set -uo pipefail
+          PKG=$(find _out -maxdepth 1 -name 'DisplayXRBundle-*.pkg' -type f | head -1)
+          if ./scripts/audit-pkg-signatures.sh "$PKG" | tee "$RUNNER_TEMP/audit.txt"; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            FAILED=$(sed -n 's/^FAIL [^:]*:\([^ ]*\) .*/\1/p' "$RUNNER_TEMP/audit.txt" | paste -sd, -)
+            echo "::warning title=macOS bundle cannot be notarized::component(s) with non-Developer-ID Mach-O: ${FAILED:-see log}. The .pkg ships UNSIGNED; fix them at their own release (see the audit above)."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "failed=$FAILED" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: macOS signing gate (#280)
+        id: signgate
+        run: |
+          if [ "$GITHUB_REPOSITORY" != "DisplayXR/displayxr-installer" ]; then
+            echo "::notice::macOS signing skipped — $GITHUB_REPOSITORY is not the canonical repo; the .pkg ships unsigned."
+            echo "eligible=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "eligible=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Secrets enter the environment ONLY in this step. The script never echoes
+      # them (no `set -x`).
+      - name: Import signing identities into a temporary keychain
+        if: steps.signgate.outputs.eligible == 'true' && steps.audit.outputs.ok == 'true'
+        id: keychain
+        env:
+          MACOS_APP_CERT_P12: ${{ secrets.MACOS_APP_CERT_P12 }}
+          MACOS_APP_CERT_PASSWORD: ${{ secrets.MACOS_APP_CERT_PASSWORD }}
+          MACOS_INSTALLER_CERT_P12: ${{ secrets.MACOS_INSTALLER_CERT_P12 }}
+          MACOS_INSTALLER_CERT_PASSWORD: ${{ secrets.MACOS_INSTALLER_CERT_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_NOTARY_KEY_P8: ${{ secrets.APPLE_NOTARY_KEY_P8 }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+        run: |
+          if ! MISSING=$(./scripts/macos_sign_notarize.sh ci-secrets-check); then
+            echo "::warning::macOS signing skipped — org secrets not available: $MISSING. The .pkg ships unsigned."
+            echo "sign=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ./scripts/macos_sign_notarize.sh ci-keychain-setup --env-out "$GITHUB_ENV"; then
+            echo "sign=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::macOS signing DISABLED — importing the signing identities failed (see log above). The .pkg ships UNSIGNED."
+            ./scripts/macos_sign_notarize.sh ci-keychain-teardown || true
+            echo "sign=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Sign, notarize and staple the bundle .pkg (#280)
+        if: steps.keychain.outputs.sign == 'true'
+        id: notarize
+        timeout-minutes: 45
+        run: |
+          set -uo pipefail
+          PKG=$(find _out -maxdepth 1 -name 'DisplayXRBundle-*.pkg' -type f | head -1)
+          cp "$PKG" "$RUNNER_TEMP/unsigned.pkg"
+          # finalize-pkg = productsign → notarytool submit --wait (30 min cap) →
+          # stapler staple; verify-pkg = pkgutil --check-signature + stapler
+          # validate + spctl --assess --type install "Notarized Developer ID".
+          if ./scripts/macos_sign_notarize.sh finalize-pkg "$PKG" \
+             && ./scripts/macos_sign_notarize.sh verify-pkg "$PKG"; then
+            echo "::notice::$(basename "$PKG") is Developer ID signed, notarized and stapled."
+            echo "result=signed + notarized + stapled" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::macOS bundle .pkg ships UNSIGNED — productsign / notarization / stapling failed (see log above). Re-sign the release afterwards with sign-macos-bundle.yml."
+            cp -f "$RUNNER_TEMP/unsigned.pkg" "$PKG"
+            echo "result=unsigned (sign/notarize failed)" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Signature summary
+        id: sigres
+        env:
+          NOTARIZE: ${{ steps.notarize.outputs.result }}
+          AUDIT_OK: ${{ steps.audit.outputs.ok }}
+          AUDIT_FAILED: ${{ steps.audit.outputs.failed }}
+          ELIGIBLE: ${{ steps.signgate.outputs.eligible }}
+        run: |
+          if [ -n "$NOTARIZE" ]; then RESULT="$NOTARIZE"
+          elif [ "$AUDIT_OK" != "true" ]; then RESULT="unsigned (not notarizable: ${AUDIT_FAILED:-see audit})"
+          elif [ "$ELIGIBLE" != "true" ]; then RESULT="unsigned (not the canonical repo)"
+          else RESULT="unsigned (signing secrets unavailable)"; fi
+          echo "result=$RESULT" >> "$GITHUB_OUTPUT"
+          PKG=$(find _out -maxdepth 1 -name 'DisplayXRBundle-*.pkg' -type f | head -1)
+          echo "macOS bundle: $(basename "$PKG") — $RESULT"
+          { echo "### macOS bundle signature"; echo; echo "\`$(basename "$PKG")\`: **$RESULT**"; echo; echo '```'
+            pkgutil --check-signature "$PKG" 2>&1 | head -8 || true
+            [ -f "$RUNNER_TEMP/audit.txt" ] && { echo; cat "$RUNNER_TEMP/audit.txt"; }
+            echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/upload-artifact@v6
         with:
           name: DisplayXRBundle-macOS
           path: _out/DisplayXRBundle-*.pkg
           if-no-files-found: error
+
+      # Always delete the temporary keychain + key files, whatever happened.
+      - name: Delete temporary signing keychain
+        if: always()
+        run: |
+          if [ -x scripts/macos_sign_notarize.sh ]; then
+            ./scripts/macos_sign_notarize.sh ci-keychain-teardown
+          fi
 
   build-windows:
     needs: assert-versions-in-sync
@@ -484,6 +598,24 @@ jobs:
               [ -n "$signer" ] && echo "\`$signer\`"
             } >> "$GITHUB_STEP_SUMMARY"
           fi
+
+      # The macOS .pkg is signed in build-macos (above), not post-hoc. Report what it
+      # got, and when it shipped unsigned, the one command that re-signs this release.
+      # Advisory like the .exe check: always exits 0.
+      - name: Report the macOS bundle signature
+        env:
+          MAC_RESULT: ${{ needs.build-macos.outputs.sign_result }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          echo "macOS bundle .pkg: ${MAC_RESULT:-unknown}"
+          case "$MAC_RESULT" in
+            "signed + notarized + stapled")
+              { echo "### ✅ macOS bundle is notarized"; echo; echo "The \`.pkg\` is Developer ID signed, notarized and stapled."; } >> "$GITHUB_STEP_SUMMARY" ;;
+            *)
+              echo "::warning title=macOS bundle published UNSIGNED::${MAC_RESULT:-unknown}. Gatekeeper will block it. Once the cause is fixed: gh workflow run sign-macos-bundle.yml -R $GITHUB_REPOSITORY -f tag=$TAG"
+              { echo "### ⚠️ macOS bundle published UNSIGNED"; echo; echo "${MAC_RESULT:-unknown}"; echo
+                echo "Re-sign this release once the cause is fixed: \`gh workflow run sign-macos-bundle.yml -R $GITHUB_REPOSITORY -f tag=$TAG\`"; } >> "$GITHUB_STEP_SUMMARY" ;;
+          esac
 
       # No mirror step: the GitHub release IS the distribution point (the OneDrive mirror was
       # retired 2026-10-01 — every asset is on the release page). Do not re-add one.
