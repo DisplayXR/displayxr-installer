@@ -173,11 +173,18 @@ ShowUninstDetails show
 
 !define MUI_ABORTWARNING
 
-; Installer / wizard / uninstaller icon — the DisplayXR app tile (bundled
-; alongside this .nsi; __FILEDIR__ resolves at makensis time). Without this
-; the bundle .exe + its uninstaller show the generic NSIS icon.
+; Installer / wizard icon — the DisplayXR platform tile; uninstaller — its
+; uninstall variant (both bundled alongside this .nsi; __FILEDIR__ resolves at
+; makensis time). Without these the bundle .exe + its uninstaller show the
+; generic NSIS icon.
 !define MUI_ICON   "${__FILEDIR__}\assets\displayxr_app.ico"
-!define MUI_UNICON "${__FILEDIR__}\assets\displayxr_app.ico"
+!define MUI_UNICON "${__FILEDIR__}\assets\displayxr_app_uninstall.ico"
+; Brand v3 wizard artwork: header strip + welcome/finish side panel.
+!define MUI_HEADERIMAGE
+!define MUI_HEADERIMAGE_RIGHT
+!define MUI_HEADERIMAGE_BITMAP "${__FILEDIR__}\assets\nsis_header.bmp"
+!define MUI_WELCOMEFINISHPAGE_BITMAP   "${__FILEDIR__}\assets\nsis_welcome.bmp"
+!define MUI_UNWELCOMEFINISHPAGE_BITMAP "${__FILEDIR__}\assets\nsis_welcome.bmp"
 
 ; Components page: show per-section description on hover. SMALLDESC
 ; renders the description below the section list (compact layout).

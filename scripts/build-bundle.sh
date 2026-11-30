@@ -355,6 +355,8 @@ cat > "$DIST" <<EOF
     <os-version min="13.0"/>
     <license file="LICENSE"/>
     <welcome file="welcome.html"/>
+    <background file="background.png" alignment="bottomleft" scaling="none"/>
+    <background-darkAqua file="background-darkAqua.png" alignment="bottomleft" scaling="none"/>
     <choices-outline>
 ${CHOICE_LINES}    </choices-outline>
 ${CHOICES}${PKG_REFS}</installer-gui-script>
