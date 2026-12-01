@@ -85,18 +85,25 @@ object RebootTracker {
 }
 
 /**
- * The browser opt-in, remembered across launches. Found on the NP02J: a relaunch reset
- * the box to unchecked, so the screen said "Nothing to install" while the browser the
- * owner had asked for was not installed — a false "done".
+ * The opt-in boxes (the browser, the optional demos), remembered across launches. Found
+ * on the NP02J: a relaunch reset the browser box to unchecked, so the screen said
+ * "Nothing to install" while the browser the owner had asked for was not installed — a
+ * false "done".
+ *
+ * null = the owner never touched that box; [Catalog.optInDefault] then decides. The
+ * browser keeps its original key, so a choice made before opt-in was generalised holds.
  */
 object Prefs {
     private const val PREFS = "installer"
-    private const val K_BROWSER = "browser_opt_in"
 
-    fun browserOptIn(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(K_BROWSER, false)
+    fun key(id: String): String = if (id == "browser") "browser_opt_in" else "opt_in_$id"
 
-    fun setBrowserOptIn(context: Context, value: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(K_BROWSER, value).apply()
+    fun optIn(context: Context, id: String): Boolean? {
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return if (p.contains(key(id))) p.getBoolean(key(id), false) else null
+    }
+
+    fun setOptIn(context: Context, id: String, value: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(key(id), value).apply()
     }
 }

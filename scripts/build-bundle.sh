@@ -263,6 +263,15 @@ extract_mediaplayer_demo() {
 
 # extract_avatar_demo: same shape. Inner component is avatar.pkg
 # (identifier com.displayxr.avatar). User-toggleable (opt-in demo).
+# Unticked on a fresh install (David, 2026-11-30: Avatar and EarthView stay
+# available but are not installed by default). start_selected is Installer
+# JavaScript: ticked only when a receipt for the pkg-ref already exists
+# (packageUpgradeAction is 'clean' when it does not), so a Mac that already has
+# the demo keeps getting it updated by the bundle. A macOS installer never
+# removes anything, so an unticked installed demo would just stay at its old
+# version. productbuild cannot download, so the payload stays embedded here
+# (Windows downloads it from the DisplayXR Catalog instead). Checked with
+# `installer -showChoicesXML`: not installed -> 0, installed -> 1.
 extract_avatar_demo() {
     local expanded="$1"
     local comp_dir="$expanded/avatar.pkg"
@@ -275,9 +284,9 @@ extract_avatar_demo() {
     pkgutil --flatten "$comp_dir" "$flat"
 
     CHOICE_LINES+="        <line choice=\"avatar_demo\"/>"$'\n'
-    CHOICES+="    <choice id=\"avatar_demo\" visible=\"true\" start_selected=\"true\"
+    CHOICES+="    <choice id=\"avatar_demo\" visible=\"true\" start_selected=\"my.choice.packageUpgradeAction != 'clean'\"
         title=\"DXR Avatar\"
-        description=\"DisplayXR demo: see-through 3D avatar over the live screen for glasses-free 3D displays. Installs to /Applications. Optional.\">
+        description=\"DisplayXR demo: see-through 3D avatar over the live screen for glasses-free 3D displays. Installs to /Applications. Optional, not installed by default.\">
         <pkg-ref id=\"com.displayxr.avatar\"/>
     </choice>
 "
@@ -287,6 +296,7 @@ extract_avatar_demo() {
 
 # extract_earthview_demo: same shape. Inner component is earthview.pkg
 # (identifier com.displayxr.earthview). User-toggleable (opt-in demo).
+# Unticked unless already installed: see extract_avatar_demo.
 extract_earthview_demo() {
     local expanded="$1"
     local comp_dir="$expanded/earthview.pkg"
@@ -299,9 +309,9 @@ extract_earthview_demo() {
     pkgutil --flatten "$comp_dir" "$flat"
 
     CHOICE_LINES+="        <line choice=\"earthview_demo\"/>"$'\n'
-    CHOICES+="    <choice id=\"earthview_demo\" visible=\"true\" start_selected=\"true\"
+    CHOICES+="    <choice id=\"earthview_demo\" visible=\"true\" start_selected=\"my.choice.packageUpgradeAction != 'clean'\"
         title=\"DXR EarthView\"
-        description=\"DisplayXR demo: streaming 3D city viewer on Google Photorealistic 3D Tiles. Fly the world, or double-click a landmark to inspect and orbit it. Installs to /Applications. Needs a Google Map Tiles API key. Optional.\">
+        description=\"DisplayXR demo: streaming 3D city viewer on Google Photorealistic 3D Tiles. Fly the world, or double-click a landmark to inspect and orbit it. Installs to /Applications. Needs a Google Map Tiles API key. Optional, not installed by default.\">
         <pkg-ref id=\"com.displayxr.earthview\"/>
     </choice>
 "

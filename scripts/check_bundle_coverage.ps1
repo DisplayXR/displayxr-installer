@@ -42,6 +42,14 @@
     must be equal. Otherwise the day the plug-in pin moves, the bundle would
     quietly ship without the component.
 
+    Windows has a second way to chain a component: DOWNLOAD-ON-TICK. A pin in
+    $CatalogOnWindows is not embedded in the .exe; its section is unticked by
+    default and, when ticked, runs the installed runtime's dxr-get to fetch it
+    from the signed DisplayXR Catalog (CatalogDemoSection / CatalogInstall in
+    the .nsi). For those the check is: the .nsi calls CatalogDemoSection with
+    that catalog id, and build-bundle.bat does NOT download it (embedding it as
+    well would defeat the point and is what the .nsi's !error forbids).
+
     Exit 0 when every component is chained on both platforms; exit 1 (listing
     the orphans per platform) otherwise.
 #>
@@ -87,6 +95,16 @@ $IntentionallyUnbundled = @{
     ultraleap = 'NOT RELEASED YET (same as the entry above: listed ahead of the key). Ultraleap hands input provider, DisplayXR/displayxr-ultraleap, moved out of the runtime trunk. Opt-in (setup-displayxr --with ultraleap): it needs the Ultraleap tracking software and a camera, and a build installs only on the one runtime release it was built at (runtime ADR-063), so a bundle that pins a newer runtime could not install it anyway. Offered from the signed catalog, with its exact runtime range, never embedded by default.'
 }
 
+# Chained on Windows by download-on-tick (not embedded): versions.json field ->
+# catalog item id (displayxr-runtime scripts/gen_catalog.py, V2_ITEMS). Still
+# embedded on macOS (productbuild cannot download), so the macOS check below
+# applies to them unchanged. David, 2026-11-30: Avatar and EarthView stay
+# available but are unticked by default, and fetched only when ticked.
+$CatalogOnWindows = @{
+    avatar_demo    = 'avatar'
+    earthview_demo = 'earthview'
+}
+
 # leia_conversion is unbundled only while the gate says "skip". Once the
 # plug-in pin reaches the gate version it leaves the table and is held to the
 # same "chained by both build scripts" check as every other component.
@@ -116,6 +134,16 @@ foreach ($s in $skipped) {
 $winOrphans = @()
 $macOrphans = @()
 foreach ($c in $components) {
+    if ($CatalogOnWindows.ContainsKey($c)) {
+        $id = $CatalogOnWindows[$c]
+        if ($nsi -notmatch ('(?m)^\s*!insertmacro\s+CatalogDemoSection\s+\$\{\w+\}\s+"[^"]+"\s+"' + [regex]::Escape($id) + '"')) {
+            $winOrphans += "$c (no CatalogDemoSection for catalog id '$id' in the .nsi)"
+        }
+        if ($bat -match [regex]::Escape("COMPONENT_REPO_$c=")) {
+            $winOrphans += "$c (download-on-tick, but build-bundle.bat also embeds it)"
+        }
+        continue
+    }
     if ($bat -notmatch [regex]::Escape("COMPONENT_REPO_$c=")) { $winOrphans += $c }
     if ($sh  -notmatch ("process_component\s+" + [regex]::Escape($c) + "\b")) { $macOrphans += $c }
 }

@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.View
 import android.view.WindowManager
+import android.widget.CheckBox
 import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -28,6 +29,9 @@ class MainActivity : AppCompatActivity() {
     /** component id -> its row views, created once and updated in place. */
     private val rowViews = LinkedHashMap<String, RowComponentBinding>()
 
+    /** opt-in component id -> its box. */
+    private val optInBoxes = LinkedHashMap<String, CheckBox>()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ui = ActivityMainBinding.inflate(layoutInflater)
@@ -40,7 +44,16 @@ class MainActivity : AppCompatActivity() {
         ui.overlayBtn.setOnClickListener { openRuntimeOverlaySettings() }
         ui.runtimeLaunchBtn.setOnClickListener { vm.launchRuntimeOnce() }
         ui.licensesBtn.setOnClickListener { showLicenses() }
-        ui.browserOptIn.setOnCheckedChangeListener { _, checked -> vm.setBrowserOptIn(checked) }
+        // One box per opt-in component (Catalog.OPT_IN), in list order.
+        for (c in Catalog.OPT_IN) {
+            val box = CheckBox(this).apply {
+                text = if (c.id == "browser") getString(R.string.opt_in_browser)
+                else getString(R.string.opt_in_demo, c.displayName)
+                setOnCheckedChangeListener { _, checked -> vm.setOptIn(c.id, checked) }
+            }
+            ui.optIns.addView(box)
+            optInBoxes[c.id] = box
+        }
 
         ui.installBtn.setOnClickListener {
             val s = vm.state.value
@@ -89,7 +102,10 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------------- UI
 
     private fun render(s: UiState) {
-        ui.browserOptIn.isChecked = s.browserOptIn
+        for ((id, box) in optInBoxes) {
+            val want = id in s.optedIn
+            if (box.isChecked != want) box.isChecked = want
+        }
 
         ui.errorCard.visibility = if (s.globalError == null) View.GONE else View.VISIBLE
         ui.errorText.text = s.globalError.orEmpty()

@@ -114,11 +114,11 @@ set "COMPONENT_EXE_modelviewer_demo=DisplayXRModelViewerSetup-*.exe"
 set "COMPONENT_REPO_mediaplayer_demo=DisplayXR/displayxr-demo-mediaplayer"
 set "COMPONENT_EXE_mediaplayer_demo=DisplayXRMediaPlayerSetup-*.exe"
 
-set "COMPONENT_REPO_avatar_demo=DisplayXR/displayxr-demo-avatar"
-set "COMPONENT_EXE_avatar_demo=DisplayXRAvatarSetup-*.exe"
-
-set "COMPONENT_REPO_earthview_demo=DisplayXR/displayxr-demo-earthview"
-set "COMPONENT_EXE_earthview_demo=DisplayXREarthViewSetup-*.exe"
+:: avatar_demo and earthview_demo are NOT downloaded or embedded: the bundle
+:: offers them unticked and fetches them through the runtime's dxr-get when
+:: ticked (CatalogInstall in the .nsi; catalog items `avatar`, `earthview`).
+:: Only their pins are read below, for the "already installed - update?" gate.
+:: scripts\check_bundle_coverage.ps1 checks this wiring ($CatalogOnWindows).
 
 :: --- Read pins from versions.json ---
 :: Per PR DisplayXR/displayxr-runtime#291 fix #1: use function-call form
@@ -218,8 +218,6 @@ if /i "%LEIACONV_CHAIN%"=="chain" call :download_component leia_conversion %LEIA
 call :download_component gauss_demo  %GAUSS_TAG%   || exit /b 1
 call :download_component modelviewer_demo %MODELVIEWER_TAG% || exit /b 1
 call :download_component mediaplayer_demo %MEDIAPLAYER_TAG% || exit /b 1
-call :download_component avatar_demo %AVATAR_TAG% || exit /b 1
-call :download_component earthview_demo %EARTHVIEW_TAG% || exit /b 1
 
 :: --- Capture the actual downloaded filenames (globs may match different builds) ---
 call :find_exe runtime     RUNTIME_EXE_FILE || exit /b 1
@@ -232,8 +230,6 @@ if /i "%LEIACONV_CHAIN%"=="chain" call :find_exe leia_conversion LEIACONV_EXE_FI
 call :find_exe gauss_demo  GAUSS_EXE_FILE   || exit /b 1
 call :find_exe modelviewer_demo MODELVIEWER_EXE_FILE || exit /b 1
 call :find_exe mediaplayer_demo MEDIAPLAYER_EXE_FILE || exit /b 1
-call :find_exe avatar_demo AVATAR_EXE_FILE || exit /b 1
-call :find_exe earthview_demo EARTHVIEW_EXE_FILE || exit /b 1
 
 :: Copy all .exe files into _stage\bundle\ where NSIS expects them.
 set "BUNDLE_STAGE=%STAGE%\bundle"
@@ -247,8 +243,6 @@ if /i "%LEIACONV_CHAIN%"=="chain" copy /Y "%STAGE%\leia_conversion\%LEIACONV_EXE
 copy /Y "%STAGE%\gauss_demo\%GAUSS_EXE_FILE%"       "%BUNDLE_STAGE%\" >nul || exit /b 1
 copy /Y "%STAGE%\modelviewer_demo\%MODELVIEWER_EXE_FILE%" "%BUNDLE_STAGE%\" >nul || exit /b 1
 copy /Y "%STAGE%\mediaplayer_demo\%MEDIAPLAYER_EXE_FILE%" "%BUNDLE_STAGE%\" >nul || exit /b 1
-copy /Y "%STAGE%\avatar_demo\%AVATAR_EXE_FILE%"     "%BUNDLE_STAGE%\" >nul || exit /b 1
-copy /Y "%STAGE%\earthview_demo\%EARTHVIEW_EXE_FILE%" "%BUNDLE_STAGE%\" >nul || exit /b 1
 copy /Y "%REPO_ROOT%\LICENSE"                       "%BUNDLE_STAGE%\" >nul || exit /b 1
 
 :: --- Invoke makensis ---
@@ -274,8 +268,6 @@ makensis ^
     "/DGAUSS_EXE=%GAUSS_EXE_FILE%" ^
     "/DMODELVIEWER_EXE=%MODELVIEWER_EXE_FILE%" ^
     "/DMEDIAPLAYER_EXE=%MEDIAPLAYER_EXE_FILE%" ^
-    "/DAVATAR_EXE=%AVATAR_EXE_FILE%" ^
-    "/DEARTHVIEW_EXE=%EARTHVIEW_EXE_FILE%" ^
     "/DRUNTIME_VER=%RUNTIME_VER%" ^
     "/DSHELL_VER=%SHELL_VER%" ^
     "/DLEIA_VER=%LEIA_VER%" ^

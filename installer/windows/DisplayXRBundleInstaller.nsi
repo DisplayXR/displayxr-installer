@@ -28,8 +28,9 @@
 ;   GAUSS_EXE        filename of staged gaussian splat demo installer
 ;   MODELVIEWER_EXE  filename of staged 3D model viewer demo installer
 ;   MEDIAPLAYER_EXE  filename of staged stereo media player demo installer
-;   AVATAR_EXE       filename of staged 3D avatar demo installer
-;   EARTHVIEW_EXE    filename of staged earthview demo installer
+;   (DXR Avatar and DXR EarthView are NOT staged: they are optional, unticked,
+;   and downloaded through the runtime's dxr-get when ticked - CatalogInstall.
+;   Only their pinned versions, AVATAR_VER / EARTHVIEW_VER, are passed.)
 ;   BUNDLE_STAGE     absolute path to dir containing the staged .exe files + LICENSE
 ;   OUTPUT_DIR       absolute path for OutFile
 
@@ -60,11 +61,11 @@
 !ifndef MEDIAPLAYER_EXE
     !error "MEDIAPLAYER_EXE not defined"
 !endif
-!ifndef AVATAR_EXE
-    !error "AVATAR_EXE not defined"
+!ifdef AVATAR_EXE
+    !error "AVATAR_EXE is defined: DXR Avatar is downloaded from the catalog when ticked, never embedded"
 !endif
-!ifndef EARTHVIEW_EXE
-    !error "EARTHVIEW_EXE not defined"
+!ifdef EARTHVIEW_EXE
+    !error "EARTHVIEW_EXE is defined: DXR EarthView is downloaded from the catalog when ticked, never embedded"
 !endif
 ; Bare (no leading 'v') target versions for the version-compare gate (#346),
 ; passed by build-bundle.bat alongside the *_EXE filenames.
@@ -577,6 +578,157 @@ Function RunChildInstaller
     Pop $R7
     Pop $R6
 FunctionEnd
+
+;--------------------------------
+; CatalogInstall — install, update or repair a component this bundle does NOT
+; embed: DXR Avatar and DXR EarthView (unticked by default since 2026-11-30,
+; so a bundle that does not install them does not carry them either).
+;
+; The bundle has no downloader of its own and must not grow one. It runs the
+; dxr-get.exe the runtime child just installed (or that was already there):
+;   dxr-get install <id> --yes --no-runtime --no-start-service
+; which is the engine behind the runtime installer's catalog page, the
+; Dashboard and `displayxr-cli catalog`: it reads the signed catalog, downloads
+; the demo's installer from its GitHub release, checks size, SHA-256 and the
+; Authenticode signer, runs it with /S and leaves a receipt
+; (displayxr-runtime docs/specs/runtime/dxr-get.md). It installs the catalog's
+; version, which is the current versions.json pin: the one this bundle was
+; built with, or a newer one. --no-runtime: never a second runtime installer;
+; --no-start-service: -FinalizeBundleArp restarts the service once (an app
+; install does not touch the service anyway).
+;
+; Bounded like the runtime installer's catalog calls (#2841): nsExec /TIMEOUT
+; counts time without output, and dxr-get prints a line every 30 s while a
+; component installer runs.
+;
+; No connection (dxr-get exit 10/11): said once, in words, and every later
+; catalog component in this run is skipped without trying again. A failure
+; never stops the chain; it is recorded like a failed child (exit code 3,
+; LastChildFailure), because what the user asked for was not installed.
+;
+; In:  $G_ChildHuman (name), $G_CatId (catalog item id)
+; Out: $0 = dxr-get's exit code, or "no-dxr-get" / "timeout" / "error"
+;--------------------------------
+Var G_CatId
+Var G_CatOffline   ; 1 once dxr-get reported no connection in this run
+
+Function CatalogInstall
+    Push $R1
+    Push $R2
+
+    ReadRegStr $R1 HKLM "Software\DisplayXR\Runtime" "InstallPath"
+    ${If} $R1 == ""
+    ${OrIfNot} ${FileExists} "$R1\dxr-get.exe"
+        StrCpy $0 "no-dxr-get"
+        StrCpy $R2 "the installed DisplayXR Runtime has no dxr-get.exe to download it with"
+        Goto ci_failed
+    ${EndIf}
+    ${If} $G_CatOffline == 1
+        StrCpy $0 10
+        StrCpy $R2 "no internet connection (the DisplayXR Catalog could not be reached)"
+        Goto ci_failed
+    ${EndIf}
+
+    StrCpy $G_ChildRan 1
+    DetailPrint "Downloading $G_ChildHuman from the DisplayXR Catalog (dxr-get install $G_CatId)..."
+    nsExec::ExecToLog /TIMEOUT=600000 '"$R1\dxr-get.exe" install $G_CatId --yes --no-runtime --no-start-service'
+    Pop $0
+    ${If} $0 == 0
+        DetailPrint "$G_ChildHuman - done."
+        Goto ci_done
+    ${EndIf}
+
+    ; Exit codes: displayxr-runtime docs/specs/runtime/dxr-get.md § Exit codes.
+    ; nsExec's own two answers are words, not numbers.
+    StrCpy $R2 "dxr-get reported $0"
+    ${If} $0 == "timeout"
+        StrCpy $R2 "the download stopped answering and was ended after 10 minutes"
+    ${ElseIf} $0 == "error"
+        StrCpy $R2 "dxr-get could not be started"
+    ${ElseIf} $0 == 10
+        StrCpy $R2 "no internet connection (the DisplayXR Catalog could not be reached)"
+        StrCpy $G_CatOffline 1
+    ${ElseIf} $0 == 11
+        StrCpy $R2 "the DisplayXR Catalog failed its signature check"
+        StrCpy $G_CatOffline 1
+    ${ElseIf} $0 == 20
+        StrCpy $R2 "the download failed"
+    ${ElseIf} $0 == 21
+        StrCpy $R2 "the download failed verification and was discarded"
+    ${ElseIf} $0 == 30
+        StrCpy $R2 "its installer reported an error"
+    ${ElseIf} $0 == 40
+        StrCpy $R2 "the DisplayXR Catalog has no signed Windows build of it right now"
+    ${ElseIf} $0 == 41
+        StrCpy $R2 "it needs a newer DisplayXR Runtime"
+    ${ElseIf} $0 == 50
+        StrCpy $R2 "dxr-get was not running elevated"
+    ${EndIf}
+
+  ci_failed:
+    DetailPrint "ERROR: $G_ChildHuman was not installed: $R2 (dxr-get exit $0)."
+    StrCpy $G_ChildFailures "$G_ChildFailures$G_ChildHuman=dxr-get $0; "
+    ${If} $0 == 10
+    ${OrIf} $0 == 11
+        MessageBox MB_OK|MB_ICONEXCLAMATION "$G_ChildHuman was not installed: it is downloaded when you tick it, and $R2.$\n$\nEverything else is being installed as usual. To add $G_ChildHuman later, run this installer again when you are online, or install it from the DisplayXR Dashboard (Apps), or run:$\n$\n    displayxr-cli catalog install $G_CatId" /SD IDOK
+    ${Else}
+        MessageBox MB_OK|MB_ICONEXCLAMATION "$G_ChildHuman was not installed: $R2 (dxr-get exit $0).$\n$\nThe other components are still being installed. Run this installer again to retry $G_ChildHuman, or install it from the DisplayXR Dashboard (Apps)." /SD IDOK
+    ${EndIf}
+
+  ci_done:
+    Pop $R2
+    Pop $R1
+FunctionEnd
+
+;--------------------------------
+; CatalogDemoSection — the body of an optional demo that is downloaded, not
+; embedded. Same diff-and-act template as every other section:
+;   ticked + not installed            -> dxr-get install
+;   ticked + installed, older than    -> dxr-get install (brings it to the
+;     the bundle's pin                   catalog version; never downgrades)
+;   ticked + installed, current       -> nothing, and no network call
+;   ticked + marker but files missing -> repair: drop its Version value first,
+;     or damaged (DetectComponent)       so dxr-get's skip-if-current, which
+;                                        reads that value, does not answer
+;                                        "nothing to do" over missing files
+;   unticked + installed              -> its own uninstaller (as before)
+; An installed demo comes up ticked (.onInit), so a user who already has one
+; keeps getting updates unless they untick it.
+;
+; Args: SecIdx (${SecXxx}, the section's own index)  Human  CatId  ArpKey  DemoKey (under Software\DisplayXR\Demos)
+;       InstalledVar  VerVar  PinVer
+;--------------------------------
+!macro CatalogDemoSection SecIdx Human CatId ArpKey DemoKey InstalledVar VerVar PinVer
+    !insertmacro SkipIfRuntimeFailed "${Human}"
+    ${If} ${SectionIsSelected} ${SecIdx}
+        StrCpy $G_ChildHuman "${Human}"
+        StrCpy $G_CatId "${CatId}"
+        ${If} ${InstalledVar} == 1
+            ${VersionCompare} "${VerVar}" "${PinVer}" $R0
+            ${If} $R0 == 2
+                DetailPrint "Updating ${Human} (${VerVar}, bundle pin ${PinVer})..."
+                Call CatalogInstall
+            ${Else}
+                DetailPrint "${Human} ${VerVar} is current (target ${PinVer}) — skipping."
+            ${EndIf}
+        ${Else}
+            ReadRegStr $1 HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${ArpKey}" "UninstallString"
+            ${If} $1 != ""
+                DetailPrint "${Human}: registry entry present, files missing or damaged - reinstalling."
+                DeleteRegValue HKLM "Software\DisplayXR\Demos\${DemoKey}" "Version"
+            ${EndIf}
+            Call CatalogInstall
+        ${EndIf}
+    ${ElseIf} ${InstalledVar} == 1
+        DetailPrint "Removing ${Human}..."
+        ReadRegStr $1 HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${ArpKey}" "UninstallString"
+        ${If} $1 != ""
+            StrCpy $G_ChildRan 1
+            !insertmacro ExecChild '$1 /S'
+            !insertmacro ChildRemoved "${Human}" $0
+        ${EndIf}
+    ${EndIf}
+!macroend
 
 ;--------------------------------
 ; RuntimeHolderPreflight — before the chain starts, name any program that
@@ -1262,62 +1414,18 @@ SectionGroup /e "Demos & samples" SecGrpDemos
         ${EndIf}
     SectionEnd
 
-    Section "DXR Avatar" SecAvatar
-        !insertmacro SkipIfRuntimeFailed "DXR Avatar"
-        SetOutPath "$INSTDIR"
-        ${If} ${SectionIsSelected} ${SecAvatar}
-            ${If} $G_AvatarInstalled == 0
-                DetailPrint "Installing 3D Avatar..."
-                File "${BUNDLE_STAGE}\${AVATAR_EXE}"
-                StrCpy $G_ChildExe   "${AVATAR_EXE}"
-                StrCpy $G_ChildHuman "DXR Avatar"
-                StrCpy $G_ChildArgs  ""
-                Call RunChildInstaller
-                ${If} $0 != 0
-                    !insertmacro ChildFailed "DXR Avatar" $0 0
-                ${EndIf}
-                Delete "$INSTDIR\${AVATAR_EXE}"
-            ${Else}
-                !insertmacro UpgradeOrSkip $G_AvatarVer "${AVATAR_VER}" "${AVATAR_EXE}" "DXR Avatar" "" 0
-            ${EndIf}
-        ${ElseIf} $G_AvatarInstalled == 1
-            DetailPrint "Removing 3D Avatar..."
-            ReadRegStr $1 HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\DisplayXRAvatar" "UninstallString"
-            ${If} $1 != ""
-                StrCpy $G_ChildRan 1
-                !insertmacro ExecChild '$1 /S'
-                !insertmacro ChildRemoved "DXR Avatar" $0
-            ${EndIf}
-        ${EndIf}
+    ; DXR Avatar and DXR EarthView: optional since 2026-11-30, UNTICKED on a
+    ; fresh install (/o) and not embedded - ticking one downloads it from the
+    ; DisplayXR Catalog (CatalogInstall). Pre-ticked in .onInit when already
+    ; installed, so an existing install keeps being updated.
+    Section /o "DXR Avatar" SecAvatar
+        !insertmacro CatalogDemoSection ${SecAvatar} "DXR Avatar" "avatar" "DisplayXRAvatar" "Avatar" \
+            $G_AvatarInstalled $G_AvatarVer "${AVATAR_VER}"
     SectionEnd
 
-    Section "DXR EarthView" SecEarthView
-        !insertmacro SkipIfRuntimeFailed "DXR EarthView"
-        SetOutPath "$INSTDIR"
-        ${If} ${SectionIsSelected} ${SecEarthView}
-            ${If} $G_EarthViewInstalled == 0
-                DetailPrint "Installing EarthView..."
-                File "${BUNDLE_STAGE}\${EARTHVIEW_EXE}"
-                StrCpy $G_ChildExe   "${EARTHVIEW_EXE}"
-                StrCpy $G_ChildHuman "DXR EarthView"
-                StrCpy $G_ChildArgs  ""
-                Call RunChildInstaller
-                ${If} $0 != 0
-                    !insertmacro ChildFailed "DXR EarthView" $0 0
-                ${EndIf}
-                Delete "$INSTDIR\${EARTHVIEW_EXE}"
-            ${Else}
-                !insertmacro UpgradeOrSkip $G_EarthViewVer "${EARTHVIEW_VER}" "${EARTHVIEW_EXE}" "DXR EarthView" "" 0
-            ${EndIf}
-        ${ElseIf} $G_EarthViewInstalled == 1
-            DetailPrint "Removing EarthView..."
-            ReadRegStr $1 HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\DisplayXREarthView" "UninstallString"
-            ${If} $1 != ""
-                StrCpy $G_ChildRan 1
-                !insertmacro ExecChild '$1 /S'
-                !insertmacro ChildRemoved "DXR EarthView" $0
-            ${EndIf}
-        ${EndIf}
+    Section /o "DXR EarthView" SecEarthView
+        !insertmacro CatalogDemoSection ${SecEarthView} "DXR EarthView" "earthview" "DisplayXREarthView" "EarthView" \
+            $G_EarthViewInstalled $G_EarthViewVer "${EARTHVIEW_VER}"
     SectionEnd
 SectionGroupEnd
 
@@ -1503,6 +1611,7 @@ Function .onInit
     StrCpy $G_MediaPlayerVer   ""
     StrCpy $G_AvatarVer        ""
     StrCpy $G_EarthViewVer     ""
+    StrCpy $G_CatOffline       0
 
     ; ProbeContent's scanner: one run over every ScanContent=1 component
     ; (keep this list in step with the DetectComponent calls below).
@@ -1556,13 +1665,15 @@ Function .onInit
         !insertmacro SelectSection ${SecMediaPlayer}
     ${EndIf}
 
-    ; Avatar demo — default-checked. Pre-checked when already installed.
+    ; Avatar demo — UNCHECKED by default (Section /o; downloaded when ticked).
+    ; Pre-checked when already installed, so it keeps being updated.
     !insertmacro DetectComponent "DisplayXRAvatar" $G_AvatarInstalled $G_AvatarVer "DXR Avatar" 1
     ${If} $0 != ""
         !insertmacro SelectSection ${SecAvatar}
     ${EndIf}
 
-    ; EarthView demo — default-checked. Pre-checked when already installed.
+    ; EarthView demo — UNCHECKED by default (Section /o; downloaded when
+    ; ticked). Pre-checked when already installed, so it keeps being updated.
     !insertmacro DetectComponent "DisplayXREarthView" $G_EarthViewInstalled $G_EarthViewVer "DXR EarthView" 1
     ${If} $0 != ""
         !insertmacro SelectSection ${SecEarthView}
@@ -1653,8 +1764,8 @@ LangString DESC_SecLeia    ${LANG_ENGLISH} "Display processor plug-in for Leia S
 LangString DESC_SecGauss   ${LANG_ENGLISH} "Sample 3D scene viewer (Gaussian splatting renderer). Standalone DisplayXR app."
 LangString DESC_SecModelViewer ${LANG_ENGLISH} "glTF 2.0 PBR model viewer (.glb/.gltf). Standalone DisplayXR app."
 LangString DESC_SecMediaPlayer ${LANG_ENGLISH} "Stereo 3D photo/video media player. Standalone DisplayXR app."
-LangString DESC_SecAvatar    ${LANG_ENGLISH} "See-through 3D avatar over the live screen. Standalone DisplayXR app."
-LangString DESC_SecEarthView ${LANG_ENGLISH} "Streaming 3D city viewer on Google Photorealistic 3D Tiles. Needs a Google Map Tiles API key. Standalone DisplayXR app."
+LangString DESC_SecAvatar    ${LANG_ENGLISH} "See-through 3D avatar over the live screen. Standalone DisplayXR app. Optional: downloaded from the DisplayXR Catalog when ticked (needs an internet connection)."
+LangString DESC_SecEarthView ${LANG_ENGLISH} "Streaming 3D city viewer on Google Photorealistic 3D Tiles. Needs a Google Map Tiles API key. Standalone DisplayXR app. Optional: downloaded from the DisplayXR Catalog when ticked (needs an internet connection)."
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
     !insertmacro MUI_DESCRIPTION_TEXT ${SecRuntime} $(DESC_SecRuntime)

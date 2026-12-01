@@ -155,13 +155,13 @@
                     android:text="@string/btn_allow_unknown_sources" />
             </LinearLayout>
 
-            <CheckBox
-                android:id="@+id/browserOptIn"
+            <!-- One CheckBox per opt-in component (Catalog.OPT_IN), added by MainActivity. -->
+            <LinearLayout
+                android:id="@+id/optIns"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="8dp"
-                android:checked="false"
-                android:text="@string/opt_in_browser" />
+                android:orientation="vertical" />
 
             <LinearLayout
                 android:id="@+id/rows"

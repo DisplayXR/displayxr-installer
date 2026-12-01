@@ -143,6 +143,17 @@ check verifies the wiring in **both** states. Things that are load-bearing:
 Full design rationale:
 [`displayxr-runtime/docs/specs/runtime/versions-json-autobump.md`](https://github.com/DisplayXR/displayxr-runtime/blob/main/docs/specs/runtime/versions-json-autobump.md).
 
+**Avatar and EarthView are optional (David, 2026-11-30): unticked unless already installed.**
+Windows does not embed them: their sections (`CatalogDemoSection`) run the installed runtime's
+`dxr-get install avatar|earthview` when ticked, so the download and its hash/Authenticode checks are
+`dxr-get`'s, never the bundle's — do not add a downloader here. That needs the runtime's catalog to
+list the two items (displayxr-runtime `scripts/gen_catalog.py`, `V2_ITEMS`). macOS keeps them
+embedded with `start_selected` = "already installed"; the Linux tarball leaves them out
+(`OPTIONAL_DEMOS` in `build-bundle-linux.sh`, not the runtime's `DEMO_COMPONENTS`); the Android
+app makes them opt-in boxes. `check_bundle_coverage.ps1` (`$CatalogOnWindows`) holds the Windows
+wiring. The sections, their detection and the uninstaller entries stay, so existing installs keep
+updating and are still removed.
+
 ## Conventions inherited from `displayxr-runtime`
 
 - **Commit messages:** `<type>(#NN): <subject>`. Types: `feat`, `fix`, `chore`, `docs`, `refactor`. Always reference the runtime-repo issue number.
