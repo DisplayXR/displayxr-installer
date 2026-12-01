@@ -494,6 +494,10 @@ jobs:
           tag_name: ${{ inputs.tag }}
           name: DisplayXR ${{ inputs.tag }}
           prerelease: ${{ inputs.prerelease }}
+          # Tag the commit the bundle was BUILT from. Without this softprops creates the tag
+          # from the default branch's head at publish time, so a merge that lands while the
+          # build runs gets tagged instead (v2.9.48: tag on 9b1332a, assets from 74d5f95).
+          target_commitish: ${{ github.sha }}
           # The tablet owner's instructions go FIRST (the generated changelog follows):
           # most people opening a release page want "how do I install this", not the diff.
           body_path: .github/release-notes/bundle.md
