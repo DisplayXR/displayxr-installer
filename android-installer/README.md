@@ -7,8 +7,8 @@ You need only the tablet and Wi-Fi — no computer.
 2. Open the downloaded file (the browser's download notification, or *Files → Downloads*). Android
    asks to **allow installs from this source** — allow it for the browser / file manager, go back,
    tap **Install**.
-3. Open **DisplayXR Installer**. Tap **Allow this app to install apps**, switch it on, go back.
-4. Tick **Also install DisplayXR Browser** if you want it (large download, ~330 MB).
+3. Open **DXR Installer** (called *DisplayXR Installer* in older versions). Tap **Allow this app to install apps**, switch it on, go back.
+4. Tick **Also install DXR Browser** if you want it (large download, ~330 MB).
 5. Tap **INSTALL / UPDATE**. It first updates the tablet's **display services** — they appear as
    *"an update to this built-in application"*, which is expected — then installs the DisplayXR
    runtime and apps.
@@ -18,7 +18,7 @@ You need only the tablet and Wi-Fi — no computer.
 8. **REBOOT the tablet** when the red card says so (hold power → *Restart*). Not optional: without it
    the screen can stay flat 2D while every app reports 3D.
 9. After the reboot, **unlock** the tablet. If a **USB mode** chooser pops up (Nubia Pad 3D), dismiss it.
-10. Open **DisplayXR Installer** again → *Display over other apps* → **Open the setting** → switch it
+10. Open **DXR Installer** again → *Display over other apps* → **Open the setting** → switch it
     **on** for DisplayXR. Without it, see-through apps show a black background.
 
 If a red **"Display services update needed"** card appears, the installer could not download the

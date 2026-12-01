@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">DisplayXR Installer</string>
+    <string name="app_name">DXR Installer</string>
 
     <string name="subtitle">Installs the pinned DisplayXR stack on this tablet — on a 3D tablet
         (Lume Pad 2, Nubia Pad 3D, Lume Phone) it first updates the display services DisplayXR
         needs — and performs the post-install steps that an APK install does not do. Reboot when it
         says so.</string>
 
-    <string name="opt_in_browser">Also install DisplayXR Browser (large download, ~326 MB)</string>
+    <string name="opt_in_browser">Also install DXR Browser (large download, ~326 MB)</string>
 
     <string name="btn_install">Install / update</string>
     <string name="btn_retry">Retry</string>
@@ -50,9 +50,9 @@
         to this built-in application\"; that is expected.\n\n• It cannot reboot the tablet. When the
         display services changed you MUST restart it yourself — skipping that can leave the glass
         flat 2D while every app reports 3D.\n\n• It cannot grant
-        CAMERA to Gaussian Splat or Avatar. Accept the prompt on their first launch, otherwise they
+        CAMERA to DXR Splat Viewer or DXR Avatar. Accept the prompt on their first launch, otherwise they
         open on a consent dialog instead of content.\n\n• After a reboot, UNLOCK the tablet before
-        opening any app. Launching a demo at the lockscreen crashes Model Viewer and Gaussian Splat
+        opening any app. Launching a demo at the lockscreen crashes DXR Model Viewer and DXR Splat Viewer
         (displayxr-runtime#1358).\n\n• If an app was installed from a build signed with a different
         key, Android refuses the upgrade. This installer reports that rather than wiping the app’s
         data behind your back; uninstall that one app and run again.</string>

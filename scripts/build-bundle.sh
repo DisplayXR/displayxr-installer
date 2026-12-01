@@ -203,8 +203,8 @@ extract_gauss_demo() {
 
     CHOICE_LINES+="        <line choice=\"gauss_demo\"/>"$'\n'
     CHOICES+="    <choice id=\"gauss_demo\" visible=\"true\" start_selected=\"true\"
-        title=\"Gaussian Splat Viewer\"
-        description=\"DisplayXR demo: real-time 3D Gaussian Splatting viewer for glasses-free 3D displays. Installs to /Applications/Gaussian Splat Viewer.app. Optional.\">
+        title=\"DXR Splat Viewer\"
+        description=\"DisplayXR demo: real-time 3D Gaussian Splatting viewer for glasses-free 3D displays. Installs to /Applications. Optional.\">
         <pkg-ref id=\"com.displayxr.gaussiansplat\"/>
     </choice>
 "
@@ -228,8 +228,8 @@ extract_modelviewer_demo() {
 
     CHOICE_LINES+="        <line choice=\"modelviewer_demo\"/>"$'\n'
     CHOICES+="    <choice id=\"modelviewer_demo\" visible=\"true\" start_selected=\"true\"
-        title=\"3D Model Viewer\"
-        description=\"DisplayXR demo: glTF 2.0 PBR model viewer (.glb/.gltf) for glasses-free 3D displays. Installs to /Applications/3D Model Viewer.app. Optional.\">
+        title=\"DXR Model Viewer\"
+        description=\"DisplayXR demo: glTF 2.0 PBR model viewer (.glb/.gltf) for glasses-free 3D displays. Installs to /Applications. Optional.\">
         <pkg-ref id=\"com.displayxr.modelviewer\"/>
     </choice>
 "
@@ -252,8 +252,8 @@ extract_mediaplayer_demo() {
 
     CHOICE_LINES+="        <line choice=\"mediaplayer_demo\"/>"$'\n'
     CHOICES+="    <choice id=\"mediaplayer_demo\" visible=\"true\" start_selected=\"true\"
-        title=\"Stereo Media Player\"
-        description=\"DisplayXR demo: stereo 3D photo/video media player for glasses-free 3D displays. Installs to /Applications/Stereo Media Player.app. Optional.\">
+        title=\"DXR Media Player\"
+        description=\"DisplayXR demo: stereo 3D photo/video media player for glasses-free 3D displays. Installs to /Applications. Optional.\">
         <pkg-ref id=\"com.displayxr.mediaplayer\"/>
     </choice>
 "
@@ -276,8 +276,8 @@ extract_avatar_demo() {
 
     CHOICE_LINES+="        <line choice=\"avatar_demo\"/>"$'\n'
     CHOICES+="    <choice id=\"avatar_demo\" visible=\"true\" start_selected=\"true\"
-        title=\"3D Avatar\"
-        description=\"DisplayXR demo: see-through 3D avatar over the live screen for glasses-free 3D displays. Installs to /Applications/3D Avatar.app. Optional.\">
+        title=\"DXR Avatar\"
+        description=\"DisplayXR demo: see-through 3D avatar over the live screen for glasses-free 3D displays. Installs to /Applications. Optional.\">
         <pkg-ref id=\"com.displayxr.avatar\"/>
     </choice>
 "
@@ -300,8 +300,8 @@ extract_earthview_demo() {
 
     CHOICE_LINES+="        <line choice=\"earthview_demo\"/>"$'\n'
     CHOICES+="    <choice id=\"earthview_demo\" visible=\"true\" start_selected=\"true\"
-        title=\"EarthView\"
-        description=\"DisplayXR demo: streaming 3D city viewer on Google Photorealistic 3D Tiles. Fly the world, or double-click a landmark to inspect and orbit it. Installs to /Applications/EarthView.app. Needs a Google Map Tiles API key. Optional.\">
+        title=\"DXR EarthView\"
+        description=\"DisplayXR demo: streaming 3D city viewer on Google Photorealistic 3D Tiles. Fly the world, or double-click a landmark to inspect and orbit it. Installs to /Applications. Needs a Google Map Tiles API key. Optional.\">
         <pkg-ref id=\"com.displayxr.earthview\"/>
     </choice>
 "

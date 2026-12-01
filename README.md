@@ -46,7 +46,7 @@ Up to its 2.23.x line the Leia SR plug-in installs the display maker's 2D→3D c
 | < v2.24.0 | does **not** chain `leia_conversion` (a build that tries fails) | that plug-in still writes the provider registration and would take it back from the component (Windows); the two `.deb`s conflict (Linux) |
 | ≥ v2.24.0 | chains `leia_conversion`, and **requires** it | without it a display that had conversion loses it on upgrade |
 
-On Windows it is the **Leia conversion** row under *Vendor plug-ins*: a sub-choice of *Leia SR plug-in* (unticking the plug-in unticks it), installed right after the plug-in. On Linux its `.deb` is installed in the same `apt-get` transaction as the plug-in's. It needs the Leia conversion runtime, which the display maker ships with its own installer — the bundle never installs it. The rule lives in `scripts/leia_conversion_gate.ps1` / `scripts/lib/leia-conversion-gate.sh`; `scripts/check_bundle_coverage.ps1` holds the bundle to it in both states.
+On Windows it is the **DXR Leia Conversion** row under *Vendor plug-ins*: a sub-choice of *DXR Leia SR Plug-in* (unticking the plug-in unticks it), installed right after the plug-in. On Linux its `.deb` is installed in the same `apt-get` transaction as the plug-in's. It needs the Leia conversion runtime, which the display maker ships with its own installer — the bundle never installs it. The rule lives in `scripts/leia_conversion_gate.ps1` / `scripts/lib/leia-conversion-gate.sh`; `scripts/check_bundle_coverage.ps1` holds the bundle to it in both states.
 
 ## Linux bundle
 
