@@ -208,7 +208,7 @@ provided) Leia SR runtime, apps run on the built-in sim-display fallback; add
 the Leia SR runtime and the Leia display processor claims the display
 automatically.
 $( [[ "$LEIACONV_CHAIN" -eq 1 ]] && printf '%s\n' "" \
-    "Leia conversion (2D-to-3D conversion from the display maker) is installed too." \
+    "DXR Leia Conversion (2D-to-3D conversion from the display maker) is installed too." \
     "It needs the Leia conversion runtime, installed separately; until then the" \
     "DisplayXR runtime uses its next conversion provider." )
 

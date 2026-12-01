@@ -982,23 +982,23 @@ Section "DisplayXR Runtime (required)" SecRuntime
 SectionEnd
 
 SectionGroup /e "Workspace" SecGrpWorkspace
-    Section "DisplayXR Shell" SecShell
-        !insertmacro SkipIfRuntimeFailed "DisplayXR Shell"
+    Section "DXR Shell" SecShell
+        !insertmacro SkipIfRuntimeFailed "DXR Shell"
         SetOutPath "$INSTDIR"
         ${If} ${SectionIsSelected} ${SecShell}
             ${If} $G_ShellInstalled == 0
                 DetailPrint "Installing DisplayXR Shell..."
                 File "${BUNDLE_STAGE}\${SHELL_EXE}"
                 StrCpy $G_ChildExe   "${SHELL_EXE}"
-                StrCpy $G_ChildHuman "DisplayXR Shell"
+                StrCpy $G_ChildHuman "DXR Shell"
                 StrCpy $G_ChildArgs  ""
                 Call RunChildInstaller
                 ${If} $0 != 0
-                    !insertmacro ChildFailed "DisplayXR Shell" $0 0
+                    !insertmacro ChildFailed "DXR Shell" $0 0
                 ${EndIf}
                 Delete "$INSTDIR\${SHELL_EXE}"
             ${Else}
-                !insertmacro UpgradeOrSkip $G_ShellVer "${SHELL_VER}" "${SHELL_EXE}" "DisplayXR Shell" "" 0
+                !insertmacro UpgradeOrSkip $G_ShellVer "${SHELL_VER}" "${SHELL_EXE}" "DXR Shell" "" 0
             ${EndIf}
         ${ElseIf} $G_ShellInstalled == 1
             DetailPrint "Removing DisplayXR Shell..."
@@ -1006,28 +1006,28 @@ SectionGroup /e "Workspace" SecGrpWorkspace
             ${If} $1 != ""
                 StrCpy $G_ChildRan 1
                 !insertmacro ExecChild '$1 /S'
-                !insertmacro ChildRemoved "DisplayXR Shell" $0
+                !insertmacro ChildRemoved "DXR Shell" $0
             ${EndIf}
         ${EndIf}
     SectionEnd
 
-    Section "MCP Tools" SecMcp
-        !insertmacro SkipIfRuntimeFailed "DisplayXR MCP Tools"
+    Section "DXR MCP Tools" SecMcp
+        !insertmacro SkipIfRuntimeFailed "DXR MCP Tools"
         SetOutPath "$INSTDIR"
         ${If} ${SectionIsSelected} ${SecMcp}
             ${If} $G_McpInstalled == 0
                 DetailPrint "Installing DisplayXR MCP Tools..."
                 File "${BUNDLE_STAGE}\${MCP_EXE}"
                 StrCpy $G_ChildExe   "${MCP_EXE}"
-                StrCpy $G_ChildHuman "DisplayXR MCP Tools"
+                StrCpy $G_ChildHuman "DXR MCP Tools"
                 StrCpy $G_ChildArgs  ""
                 Call RunChildInstaller
                 ${If} $0 != 0
-                    !insertmacro ChildFailed "DisplayXR MCP Tools" $0 0
+                    !insertmacro ChildFailed "DXR MCP Tools" $0 0
                 ${EndIf}
                 Delete "$INSTDIR\${MCP_EXE}"
             ${Else}
-                !insertmacro UpgradeOrSkip $G_McpVer "${MCP_VER}" "${MCP_EXE}" "DisplayXR MCP Tools" "" 0
+                !insertmacro UpgradeOrSkip $G_McpVer "${MCP_VER}" "${MCP_EXE}" "DXR MCP Tools" "" 0
             ${EndIf}
         ${ElseIf} $G_McpInstalled == 1
             DetailPrint "Removing DisplayXR MCP Tools..."
@@ -1035,30 +1035,30 @@ SectionGroup /e "Workspace" SecGrpWorkspace
             ${If} $1 != ""
                 StrCpy $G_ChildRan 1
                 !insertmacro ExecChild '$1 /S'
-                !insertmacro ChildRemoved "DisplayXR MCP Tools" $0
+                !insertmacro ChildRemoved "DXR MCP Tools" $0
             ${EndIf}
         ${EndIf}
     SectionEnd
 SectionGroupEnd
 
 SectionGroup /e "Vendor plug-ins" SecGrpVendors
-    Section "Leia SR plug-in" SecLeia
-        !insertmacro SkipIfRuntimeFailed "Leia SR plug-in"
+    Section "DXR Leia SR Plug-in" SecLeia
+        !insertmacro SkipIfRuntimeFailed "DXR Leia SR Plug-in"
         SetOutPath "$INSTDIR"
         ${If} ${SectionIsSelected} ${SecLeia}
             ${If} $G_LeiaInstalled == 0
                 DetailPrint "Installing Leia SR plug-in..."
                 File "${BUNDLE_STAGE}\${LEIA_EXE}"
                 StrCpy $G_ChildExe   "${LEIA_EXE}"
-                StrCpy $G_ChildHuman "Leia SR plug-in"
+                StrCpy $G_ChildHuman "DXR Leia SR Plug-in"
                 StrCpy $G_ChildArgs  "/NOSTART"
                 Call RunChildInstaller
                 ${If} $0 != 0
-                    !insertmacro ChildFailed "Leia SR plug-in" $0 0
+                    !insertmacro ChildFailed "DXR Leia SR Plug-in" $0 0
                 ${EndIf}
                 Delete "$INSTDIR\${LEIA_EXE}"
             ${Else}
-                !insertmacro UpgradeOrSkip $G_LeiaVer "${LEIA_VER}" "${LEIA_EXE}" "Leia SR plug-in" "/NOSTART" 0
+                !insertmacro UpgradeOrSkip $G_LeiaVer "${LEIA_VER}" "${LEIA_EXE}" "DXR Leia SR Plug-in" "/NOSTART" 0
             ${EndIf}
         ${ElseIf} $G_LeiaInstalled == 1
             DetailPrint "Removing Leia SR plug-in..."
@@ -1066,7 +1066,7 @@ SectionGroup /e "Vendor plug-ins" SecGrpVendors
             ${If} $1 != ""
                 StrCpy $G_ChildRan 1
                 !insertmacro ExecChild '$1 /S'
-                !insertmacro ChildRemoved "Leia SR plug-in" $0
+                !insertmacro ChildRemoved "DXR Leia SR Plug-in" $0
             ${EndIf}
         ${EndIf}
     SectionEnd
@@ -1075,7 +1075,7 @@ SectionGroup /e "Vendor plug-ins" SecGrpVendors
     ; Leia conversion: the display maker's 2D-to-3D conversion provider, a
     ; separate component since the plug-in stopped carrying it.
     ;
-    ; ORDER IS LOAD-BEARING: this section must stay AFTER "Leia SR plug-in".
+    ; ORDER IS LOAD-BEARING: this section must stay AFTER "DXR Leia SR Plug-in".
     ; On an upgrade the plug-in installer above removes the provider copy an
     ; older plug-in left behind and drops the registration that pointed at it;
     ; this installer then writes the registration for its own copy. That is
@@ -1083,14 +1083,14 @@ SectionGroup /e "Vendor plug-ins" SecGrpVendors
     ; docs/installer.md, "Handover from the Leia SR plug-in").
     ;
     ; A sub-choice of the plug-in: it is only useful where the plug-in is, so
-    ; .onSelChange keeps it unchecked whenever "Leia SR plug-in" is unchecked.
+    ; .onSelChange keeps it unchecked whenever "DXR Leia SR Plug-in" is unchecked.
     ; It needs the Leia conversion runtime, which the display maker ships with
     ; its own installer; the bundle never installs or looks for that.
     ;
     ; The child accepts /NOSTART (it never starts anything) and is passed it
     ; like every child that could.
-    Section "Leia conversion" SecLeiaConv
-        !insertmacro SkipIfRuntimeFailed "Leia conversion"
+    Section "DXR Leia Conversion" SecLeiaConv
+        !insertmacro SkipIfRuntimeFailed "DXR Leia Conversion"
         SetOutPath "$INSTDIR"
         ${If} ${SectionIsSelected} ${SecLeiaConv}
             ; Installed and current is not enough: the component can be on disk
@@ -1116,15 +1116,15 @@ SectionGroup /e "Vendor plug-ins" SecGrpVendors
                 DetailPrint "Installing Leia conversion..."
                 File "${BUNDLE_STAGE}\${LEIACONV_EXE}"
                 StrCpy $G_ChildExe   "${LEIACONV_EXE}"
-                StrCpy $G_ChildHuman "Leia conversion"
+                StrCpy $G_ChildHuman "DXR Leia Conversion"
                 StrCpy $G_ChildArgs  "/NOSTART"
                 Call RunChildInstaller
                 ${If} $0 != 0
-                    !insertmacro ChildFailed "Leia conversion" $0 0
+                    !insertmacro ChildFailed "DXR Leia Conversion" $0 0
                 ${EndIf}
                 Delete "$INSTDIR\${LEIACONV_EXE}"
             ${Else}
-                !insertmacro UpgradeOrSkip $G_LeiaConvVer "${LEIACONV_VER}" "${LEIACONV_EXE}" "Leia conversion" "/NOSTART" 0
+                !insertmacro UpgradeOrSkip $G_LeiaConvVer "${LEIACONV_VER}" "${LEIACONV_EXE}" "DXR Leia Conversion" "/NOSTART" 0
             ${EndIf}
         ${ElseIf} $G_LeiaConvInstalled == 1
             DetailPrint "Removing Leia conversion..."
@@ -1132,7 +1132,7 @@ SectionGroup /e "Vendor plug-ins" SecGrpVendors
             ${If} $1 != ""
                 StrCpy $G_ChildRan 1
                 !insertmacro ExecChild '$1 /S'
-                !insertmacro ChildRemoved "Leia conversion" $0
+                !insertmacro ChildRemoved "DXR Leia Conversion" $0
             ${EndIf}
         ${EndIf}
     SectionEnd
@@ -1144,23 +1144,23 @@ SectionGroup /e "Conversion providers" SecGrpConversion
     ; vendor plug-in section: default-checked, pre-checked when installed, removed via
     ; its own UninstallString. The child has no /NOSTART switch (it never
     ; starts anything), so it is invoked with /S only.
-    Section "Open Conversion provider" SecOpenConv
-        !insertmacro SkipIfRuntimeFailed "Open Conversion provider"
+    Section "DXR Open Conversion" SecOpenConv
+        !insertmacro SkipIfRuntimeFailed "DXR Open Conversion"
         SetOutPath "$INSTDIR"
         ${If} ${SectionIsSelected} ${SecOpenConv}
             ${If} $G_OpenConvInstalled == 0
                 DetailPrint "Installing Open Conversion provider..."
                 File "${BUNDLE_STAGE}\${OPENCONV_EXE}"
                 StrCpy $G_ChildExe   "${OPENCONV_EXE}"
-                StrCpy $G_ChildHuman "Open Conversion provider"
+                StrCpy $G_ChildHuman "DXR Open Conversion"
                 StrCpy $G_ChildArgs  ""
                 Call RunChildInstaller
                 ${If} $0 != 0
-                    !insertmacro ChildFailed "Open Conversion provider" $0 0
+                    !insertmacro ChildFailed "DXR Open Conversion" $0 0
                 ${EndIf}
                 Delete "$INSTDIR\${OPENCONV_EXE}"
             ${Else}
-                !insertmacro UpgradeOrSkip $G_OpenConvVer "${OPENCONV_VER}" "${OPENCONV_EXE}" "Open Conversion provider" "" 0
+                !insertmacro UpgradeOrSkip $G_OpenConvVer "${OPENCONV_VER}" "${OPENCONV_EXE}" "DXR Open Conversion" "" 0
             ${EndIf}
         ${ElseIf} $G_OpenConvInstalled == 1
             DetailPrint "Removing Open Conversion provider..."
@@ -1168,30 +1168,30 @@ SectionGroup /e "Conversion providers" SecGrpConversion
             ${If} $1 != ""
                 StrCpy $G_ChildRan 1
                 !insertmacro ExecChild '$1 /S'
-                !insertmacro ChildRemoved "Open Conversion provider" $0
+                !insertmacro ChildRemoved "DXR Open Conversion" $0
             ${EndIf}
         ${EndIf}
     SectionEnd
 SectionGroupEnd
 
 SectionGroup /e "Demos & samples" SecGrpDemos
-    Section "Gaussian Splat viewer" SecGauss
-        !insertmacro SkipIfRuntimeFailed "Gaussian Splat viewer"
+    Section "DXR Splat Viewer" SecGauss
+        !insertmacro SkipIfRuntimeFailed "DXR Splat Viewer"
         SetOutPath "$INSTDIR"
         ${If} ${SectionIsSelected} ${SecGauss}
             ${If} $G_GaussInstalled == 0
                 DetailPrint "Installing Gaussian Splat viewer..."
                 File "${BUNDLE_STAGE}\${GAUSS_EXE}"
                 StrCpy $G_ChildExe   "${GAUSS_EXE}"
-                StrCpy $G_ChildHuman "Gaussian Splat viewer"
+                StrCpy $G_ChildHuman "DXR Splat Viewer"
                 StrCpy $G_ChildArgs  ""
                 Call RunChildInstaller
                 ${If} $0 != 0
-                    !insertmacro ChildFailed "Gaussian Splat" $0 0
+                    !insertmacro ChildFailed "DXR Splat Viewer" $0 0
                 ${EndIf}
                 Delete "$INSTDIR\${GAUSS_EXE}"
             ${Else}
-                !insertmacro UpgradeOrSkip $G_GaussVer "${GAUSS_VER}" "${GAUSS_EXE}" "Gaussian Splat viewer" "" 0
+                !insertmacro UpgradeOrSkip $G_GaussVer "${GAUSS_VER}" "${GAUSS_EXE}" "DXR Splat Viewer" "" 0
             ${EndIf}
         ${ElseIf} $G_GaussInstalled == 1
             DetailPrint "Removing Gaussian Splat viewer..."
@@ -1199,28 +1199,28 @@ SectionGroup /e "Demos & samples" SecGrpDemos
             ${If} $1 != ""
                 StrCpy $G_ChildRan 1
                 !insertmacro ExecChild '$1 /S'
-                !insertmacro ChildRemoved "Gaussian Splat viewer" $0
+                !insertmacro ChildRemoved "DXR Splat Viewer" $0
             ${EndIf}
         ${EndIf}
     SectionEnd
 
-    Section "3D Model Viewer" SecModelViewer
-        !insertmacro SkipIfRuntimeFailed "3D Model Viewer"
+    Section "DXR Model Viewer" SecModelViewer
+        !insertmacro SkipIfRuntimeFailed "DXR Model Viewer"
         SetOutPath "$INSTDIR"
         ${If} ${SectionIsSelected} ${SecModelViewer}
             ${If} $G_ModelViewerInstalled == 0
                 DetailPrint "Installing 3D Model Viewer..."
                 File "${BUNDLE_STAGE}\${MODELVIEWER_EXE}"
                 StrCpy $G_ChildExe   "${MODELVIEWER_EXE}"
-                StrCpy $G_ChildHuman "3D Model Viewer"
+                StrCpy $G_ChildHuman "DXR Model Viewer"
                 StrCpy $G_ChildArgs  ""
                 Call RunChildInstaller
                 ${If} $0 != 0
-                    !insertmacro ChildFailed "3D Model Viewer" $0 0
+                    !insertmacro ChildFailed "DXR Model Viewer" $0 0
                 ${EndIf}
                 Delete "$INSTDIR\${MODELVIEWER_EXE}"
             ${Else}
-                !insertmacro UpgradeOrSkip $G_ModelViewerVer "${MODELVIEWER_VER}" "${MODELVIEWER_EXE}" "3D Model Viewer" "" 0
+                !insertmacro UpgradeOrSkip $G_ModelViewerVer "${MODELVIEWER_VER}" "${MODELVIEWER_EXE}" "DXR Model Viewer" "" 0
             ${EndIf}
         ${ElseIf} $G_ModelViewerInstalled == 1
             DetailPrint "Removing 3D Model Viewer..."
@@ -1228,28 +1228,28 @@ SectionGroup /e "Demos & samples" SecGrpDemos
             ${If} $1 != ""
                 StrCpy $G_ChildRan 1
                 !insertmacro ExecChild '$1 /S'
-                !insertmacro ChildRemoved "3D Model Viewer" $0
+                !insertmacro ChildRemoved "DXR Model Viewer" $0
             ${EndIf}
         ${EndIf}
     SectionEnd
 
-    Section "Stereo Media Player" SecMediaPlayer
-        !insertmacro SkipIfRuntimeFailed "Stereo Media Player"
+    Section "DXR Media Player" SecMediaPlayer
+        !insertmacro SkipIfRuntimeFailed "DXR Media Player"
         SetOutPath "$INSTDIR"
         ${If} ${SectionIsSelected} ${SecMediaPlayer}
             ${If} $G_MediaPlayerInstalled == 0
                 DetailPrint "Installing Stereo Media Player..."
                 File "${BUNDLE_STAGE}\${MEDIAPLAYER_EXE}"
                 StrCpy $G_ChildExe   "${MEDIAPLAYER_EXE}"
-                StrCpy $G_ChildHuman "Stereo Media Player"
+                StrCpy $G_ChildHuman "DXR Media Player"
                 StrCpy $G_ChildArgs  ""
                 Call RunChildInstaller
                 ${If} $0 != 0
-                    !insertmacro ChildFailed "Stereo Media Player" $0 0
+                    !insertmacro ChildFailed "DXR Media Player" $0 0
                 ${EndIf}
                 Delete "$INSTDIR\${MEDIAPLAYER_EXE}"
             ${Else}
-                !insertmacro UpgradeOrSkip $G_MediaPlayerVer "${MEDIAPLAYER_VER}" "${MEDIAPLAYER_EXE}" "Stereo Media Player" "" 0
+                !insertmacro UpgradeOrSkip $G_MediaPlayerVer "${MEDIAPLAYER_VER}" "${MEDIAPLAYER_EXE}" "DXR Media Player" "" 0
             ${EndIf}
         ${ElseIf} $G_MediaPlayerInstalled == 1
             DetailPrint "Removing Stereo Media Player..."
@@ -1257,28 +1257,28 @@ SectionGroup /e "Demos & samples" SecGrpDemos
             ${If} $1 != ""
                 StrCpy $G_ChildRan 1
                 !insertmacro ExecChild '$1 /S'
-                !insertmacro ChildRemoved "Stereo Media Player" $0
+                !insertmacro ChildRemoved "DXR Media Player" $0
             ${EndIf}
         ${EndIf}
     SectionEnd
 
-    Section "3D Avatar" SecAvatar
-        !insertmacro SkipIfRuntimeFailed "3D Avatar"
+    Section "DXR Avatar" SecAvatar
+        !insertmacro SkipIfRuntimeFailed "DXR Avatar"
         SetOutPath "$INSTDIR"
         ${If} ${SectionIsSelected} ${SecAvatar}
             ${If} $G_AvatarInstalled == 0
                 DetailPrint "Installing 3D Avatar..."
                 File "${BUNDLE_STAGE}\${AVATAR_EXE}"
                 StrCpy $G_ChildExe   "${AVATAR_EXE}"
-                StrCpy $G_ChildHuman "3D Avatar"
+                StrCpy $G_ChildHuman "DXR Avatar"
                 StrCpy $G_ChildArgs  ""
                 Call RunChildInstaller
                 ${If} $0 != 0
-                    !insertmacro ChildFailed "3D Avatar" $0 0
+                    !insertmacro ChildFailed "DXR Avatar" $0 0
                 ${EndIf}
                 Delete "$INSTDIR\${AVATAR_EXE}"
             ${Else}
-                !insertmacro UpgradeOrSkip $G_AvatarVer "${AVATAR_VER}" "${AVATAR_EXE}" "3D Avatar" "" 0
+                !insertmacro UpgradeOrSkip $G_AvatarVer "${AVATAR_VER}" "${AVATAR_EXE}" "DXR Avatar" "" 0
             ${EndIf}
         ${ElseIf} $G_AvatarInstalled == 1
             DetailPrint "Removing 3D Avatar..."
@@ -1286,28 +1286,28 @@ SectionGroup /e "Demos & samples" SecGrpDemos
             ${If} $1 != ""
                 StrCpy $G_ChildRan 1
                 !insertmacro ExecChild '$1 /S'
-                !insertmacro ChildRemoved "3D Avatar" $0
+                !insertmacro ChildRemoved "DXR Avatar" $0
             ${EndIf}
         ${EndIf}
     SectionEnd
 
-    Section "EarthView" SecEarthView
-        !insertmacro SkipIfRuntimeFailed "EarthView"
+    Section "DXR EarthView" SecEarthView
+        !insertmacro SkipIfRuntimeFailed "DXR EarthView"
         SetOutPath "$INSTDIR"
         ${If} ${SectionIsSelected} ${SecEarthView}
             ${If} $G_EarthViewInstalled == 0
                 DetailPrint "Installing EarthView..."
                 File "${BUNDLE_STAGE}\${EARTHVIEW_EXE}"
                 StrCpy $G_ChildExe   "${EARTHVIEW_EXE}"
-                StrCpy $G_ChildHuman "EarthView"
+                StrCpy $G_ChildHuman "DXR EarthView"
                 StrCpy $G_ChildArgs  ""
                 Call RunChildInstaller
                 ${If} $0 != 0
-                    !insertmacro ChildFailed "EarthView" $0 0
+                    !insertmacro ChildFailed "DXR EarthView" $0 0
                 ${EndIf}
                 Delete "$INSTDIR\${EARTHVIEW_EXE}"
             ${Else}
-                !insertmacro UpgradeOrSkip $G_EarthViewVer "${EARTHVIEW_VER}" "${EARTHVIEW_EXE}" "EarthView" "" 0
+                !insertmacro UpgradeOrSkip $G_EarthViewVer "${EARTHVIEW_VER}" "${EARTHVIEW_EXE}" "DXR EarthView" "" 0
             ${EndIf}
         ${ElseIf} $G_EarthViewInstalled == 1
             DetailPrint "Removing EarthView..."
@@ -1315,7 +1315,7 @@ SectionGroup /e "Demos & samples" SecGrpDemos
             ${If} $1 != ""
                 StrCpy $G_ChildRan 1
                 !insertmacro ExecChild '$1 /S'
-                !insertmacro ChildRemoved "EarthView" $0
+                !insertmacro ChildRemoved "DXR EarthView" $0
             ${EndIf}
         ${EndIf}
     SectionEnd
@@ -1527,43 +1527,43 @@ Function .onInit
     !insertmacro DetectComponent "DisplayXR" $G_RuntimeInstalled $G_RuntimeVer "DisplayXR Runtime" 0
 
     ; Shell — default-checked. Pre-checked when already installed too.
-    !insertmacro DetectComponent "DisplayXRShell" $G_ShellInstalled $G_ShellVer "DisplayXR Shell" 0
+    !insertmacro DetectComponent "DisplayXRShell" $G_ShellInstalled $G_ShellVer "DXR Shell" 0
     ${If} $0 != ""
         !insertmacro SelectSection ${SecShell}
     ${EndIf}
 
     ; MCP — default-checked. Pre-checked when already installed.
-    !insertmacro DetectComponent "DisplayXRMCP" $G_McpInstalled $G_McpVer "DisplayXR MCP Tools" 1
+    !insertmacro DetectComponent "DisplayXRMCP" $G_McpInstalled $G_McpVer "DXR MCP Tools" 1
     ${If} $0 != ""
         !insertmacro SelectSection ${SecMcp}
     ${EndIf}
 
     ; Gauss demo — default-checked. Pre-checked when already installed.
-    !insertmacro DetectComponent "DisplayXRGaussianSplat" $G_GaussInstalled $G_GaussVer "Gaussian Splat viewer" 1
+    !insertmacro DetectComponent "DisplayXRGaussianSplat" $G_GaussInstalled $G_GaussVer "DXR Splat Viewer" 1
     ${If} $0 != ""
         !insertmacro SelectSection ${SecGauss}
     ${EndIf}
 
     ; Model viewer demo — default-checked. Pre-checked when already installed.
-    !insertmacro DetectComponent "DisplayXRModelViewer" $G_ModelViewerInstalled $G_ModelViewerVer "3D Model Viewer" 1
+    !insertmacro DetectComponent "DisplayXRModelViewer" $G_ModelViewerInstalled $G_ModelViewerVer "DXR Model Viewer" 1
     ${If} $0 != ""
         !insertmacro SelectSection ${SecModelViewer}
     ${EndIf}
 
     ; Media player demo — default-checked. Pre-checked when already installed.
-    !insertmacro DetectComponent "DisplayXRMediaPlayer" $G_MediaPlayerInstalled $G_MediaPlayerVer "Stereo Media Player" 1
+    !insertmacro DetectComponent "DisplayXRMediaPlayer" $G_MediaPlayerInstalled $G_MediaPlayerVer "DXR Media Player" 1
     ${If} $0 != ""
         !insertmacro SelectSection ${SecMediaPlayer}
     ${EndIf}
 
     ; Avatar demo — default-checked. Pre-checked when already installed.
-    !insertmacro DetectComponent "DisplayXRAvatar" $G_AvatarInstalled $G_AvatarVer "3D Avatar" 1
+    !insertmacro DetectComponent "DisplayXRAvatar" $G_AvatarInstalled $G_AvatarVer "DXR Avatar" 1
     ${If} $0 != ""
         !insertmacro SelectSection ${SecAvatar}
     ${EndIf}
 
     ; EarthView demo — default-checked. Pre-checked when already installed.
-    !insertmacro DetectComponent "DisplayXREarthView" $G_EarthViewInstalled $G_EarthViewVer "EarthView" 1
+    !insertmacro DetectComponent "DisplayXREarthView" $G_EarthViewInstalled $G_EarthViewVer "DXR EarthView" 1
     ${If} $0 != ""
         !insertmacro SelectSection ${SecEarthView}
     ${EndIf}
@@ -1577,7 +1577,7 @@ Function .onInit
     ; order. Gating the default on a vendor path made a silent bundle on a
     ; box without the platform never install the plug-in at all, so
     ; installing the platform afterwards changed nothing.
-    !insertmacro DetectComponent "DisplayXRLeiaSR" $G_LeiaInstalled $G_LeiaVer "Leia SR plug-in" 1
+    !insertmacro DetectComponent "DisplayXRLeiaSR" $G_LeiaInstalled $G_LeiaVer "DXR Leia SR Plug-in" 1
     ${If} $0 != ""
         !insertmacro SelectSection ${SecLeia}
     ${EndIf}
@@ -1585,7 +1585,7 @@ Function .onInit
     ; Open-model conversion provider — default-checked like every other
     ; component, pre-checked when already installed. Inert until a client
     ; asks for a 2D-to-3D task; the model downloads on first use.
-    !insertmacro DetectComponent "DisplayXROpenConversion" $G_OpenConvInstalled $G_OpenConvVer "Open Conversion provider" 1
+    !insertmacro DetectComponent "DisplayXROpenConversion" $G_OpenConvInstalled $G_OpenConvVer "DXR Open Conversion" 1
     ${If} $0 != ""
         !insertmacro SelectSection ${SecOpenConv}
     ${EndIf}
@@ -1597,7 +1597,7 @@ Function .onInit
     ; installed version is the component's own marker,
     ; HKLM\Software\DisplayXR\Plugins\LeiaConversion "Version" (the ARP
     ; DisplayVersion carries the same value and is the fallback).
-    !insertmacro DetectComponent "DisplayXRLeiaConversion" $G_LeiaConvInstalled $G_LeiaConvVer "Leia conversion" 1
+    !insertmacro DetectComponent "DisplayXRLeiaConversion" $G_LeiaConvInstalled $G_LeiaConvVer "DXR Leia Conversion" 1
     ${If} $0 != ""
         !insertmacro SelectSection ${SecLeiaConv}
     ${EndIf}
@@ -1612,7 +1612,7 @@ FunctionEnd
 
 !ifdef LEIACONV_EXE
 ;--------------------------------
-; .onSelChange - "Leia conversion" is a sub-choice of "Leia SR plug-in".
+; .onSelChange - "DXR Leia Conversion" is a sub-choice of "DXR Leia SR Plug-in".
 ;
 ; $0 is the index of the row the user just clicked (a group row for a group
 ; click). The only state to repair is conversion checked + plug-in unchecked:
@@ -1701,7 +1701,7 @@ Section "Uninstall"
     ClearErrors
     ReadRegStr $ChildUninstall HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\DisplayXREarthView" "UninstallString"
     ${If} $ChildUninstall != ""
-        DetailPrint "Uninstalling EarthView..."
+        DetailPrint "Uninstalling DXR EarthView..."
         !insertmacro ExecChild '$ChildUninstall /S'
         DetailPrint "  exit code: $0"
     ${EndIf}
@@ -1710,7 +1710,7 @@ Section "Uninstall"
     ClearErrors
     ReadRegStr $ChildUninstall HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\DisplayXRAvatar" "UninstallString"
     ${If} $ChildUninstall != ""
-        DetailPrint "Uninstalling 3D Avatar..."
+        DetailPrint "Uninstalling DXR Avatar..."
         !insertmacro ExecChild '$ChildUninstall /S'
         DetailPrint "  exit code: $0"
     ${EndIf}
@@ -1719,7 +1719,7 @@ Section "Uninstall"
     ClearErrors
     ReadRegStr $ChildUninstall HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\DisplayXRMediaPlayer" "UninstallString"
     ${If} $ChildUninstall != ""
-        DetailPrint "Uninstalling Stereo Media Player..."
+        DetailPrint "Uninstalling DXR Media Player..."
         !insertmacro ExecChild '$ChildUninstall /S'
         DetailPrint "  exit code: $0"
     ${EndIf}
@@ -1728,7 +1728,7 @@ Section "Uninstall"
     ClearErrors
     ReadRegStr $ChildUninstall HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\DisplayXRModelViewer" "UninstallString"
     ${If} $ChildUninstall != ""
-        DetailPrint "Uninstalling 3D Model Viewer..."
+        DetailPrint "Uninstalling DXR Model Viewer..."
         !insertmacro ExecChild '$ChildUninstall /S'
         DetailPrint "  exit code: $0"
     ${EndIf}
@@ -1737,7 +1737,7 @@ Section "Uninstall"
     ClearErrors
     ReadRegStr $ChildUninstall HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\DisplayXRGaussianSplat" "UninstallString"
     ${If} $ChildUninstall != ""
-        DetailPrint "Uninstalling Gaussian Splat viewer..."
+        DetailPrint "Uninstalling DXR Splat Viewer..."
         !insertmacro ExecChild '$ChildUninstall /S'
         DetailPrint "  exit code: $0"
     ${EndIf}
@@ -1746,7 +1746,7 @@ Section "Uninstall"
     ClearErrors
     ReadRegStr $ChildUninstall HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\DisplayXROpenConversion" "UninstallString"
     ${If} $ChildUninstall != ""
-        DetailPrint "Uninstalling Open Conversion provider..."
+        DetailPrint "Uninstalling DXR Open Conversion..."
         !insertmacro ExecChild '$ChildUninstall /S'
         DetailPrint "  exit code: $0"
     ${EndIf}
@@ -1759,7 +1759,7 @@ Section "Uninstall"
     ClearErrors
     ReadRegStr $ChildUninstall HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\DisplayXRMCP" "UninstallString"
     ${If} $ChildUninstall != ""
-        DetailPrint "Uninstalling DisplayXR MCP Tools..."
+        DetailPrint "Uninstalling DXR MCP Tools..."
         !insertmacro ExecChild '$ChildUninstall /S'
         DetailPrint "  exit code: $0"
     ${EndIf}
@@ -1771,7 +1771,7 @@ Section "Uninstall"
     ClearErrors
     ReadRegStr $ChildUninstall HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\DisplayXRLeiaConversion" "UninstallString"
     ${If} $ChildUninstall != ""
-        DetailPrint "Uninstalling Leia conversion..."
+        DetailPrint "Uninstalling DXR Leia Conversion..."
         !insertmacro ExecChild '$ChildUninstall /S'
         DetailPrint "  exit code: $0"
     ${EndIf}
@@ -1790,7 +1790,7 @@ Section "Uninstall"
     ClearErrors
     ReadRegStr $ChildUninstall HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\DisplayXRShell" "UninstallString"
     ${If} $ChildUninstall != ""
-        DetailPrint "Uninstalling DisplayXR Shell..."
+        DetailPrint "Uninstalling DXR Shell..."
         !insertmacro ExecChild '$ChildUninstall /S'
         DetailPrint "  exit code: $0"
     ${EndIf}

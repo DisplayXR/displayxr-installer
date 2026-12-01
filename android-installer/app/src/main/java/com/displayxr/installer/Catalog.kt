@@ -99,7 +99,7 @@ object Catalog {
         ),
         Component(
             id = "modelviewer",
-            displayName = "Model Viewer",
+            displayName = "DXR Model Viewer",
             repo = "DisplayXR/displayxr-demo-modelviewer",
             pinField = "modelviewer_demo",
             packageName = "com.displayxr.model_viewer_vk_android",
@@ -107,7 +107,7 @@ object Catalog {
         ),
         Component(
             id = "mediaplayer",
-            displayName = "Media Player",
+            displayName = "DXR Media Player",
             repo = "DisplayXR/displayxr-demo-mediaplayer",
             pinField = "mediaplayer_demo",
             packageName = "com.displayxr.mediaplayer_vk_android",
@@ -115,7 +115,7 @@ object Catalog {
         ),
         Component(
             id = "gaussiansplat",
-            displayName = "Gaussian Splat",
+            displayName = "DXR Splat Viewer",
             repo = "DisplayXR/displayxr-demo-gaussiansplat",
             // Three s. Matches neither the repo name nor the asset name, which
             // is why nothing here guesses a package name from a file name.
@@ -125,7 +125,7 @@ object Catalog {
         ),
         Component(
             id = "earthview",
-            displayName = "Earth View",
+            displayName = "DXR EarthView",
             repo = "DisplayXR/displayxr-demo-earthview",
             pinField = "earthview_demo",
             packageName = "com.displayxr.earthview_vk_android",
@@ -133,7 +133,7 @@ object Catalog {
         ),
         Component(
             id = "avatar",
-            displayName = "Avatar",
+            displayName = "DXR Avatar",
             repo = "DisplayXR/displayxr-demo-avatar",
             pinField = "avatar_demo",
             packageName = "com.displayxr.avatar_vk_android",
@@ -141,7 +141,7 @@ object Catalog {
         ),
         Component(
             id = "browser",
-            displayName = "DisplayXR Browser",
+            displayName = "DXR Browser",
             repo = "DisplayXR/displayxr-browser",
             pinField = "browser",
             packageName = "org.chromium.chrome",

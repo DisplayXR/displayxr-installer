@@ -128,14 +128,15 @@ in the `.nsi`; the coverage check fails when they differ):
 The flip happens through a `versions.json` mirror commit that no PR here reviews, so the coverage
 check verifies the wiring in **both** states. Things that are load-bearing:
 
-- **Windows order:** the `Leia conversion` section is declared after `Leia SR plug-in` and must
+- **Windows order:** the `SecLeiaConv` section ("DXR Leia Conversion") is declared after `SecLeia`
+  ("DXR Leia SR Plug-in") and must
   stay there (the plug-in installer removes its leftover provider copy, then the component writes
   its own registration). The section also re-runs the component installer when it is installed and
   current but not the *registered* provider — a version compare alone would skip it.
 - **Sub-choice:** `.onSelChange` keeps it unticked whenever the plug-in is unticked.
 - **Linux:** `install.sh` hands every `.deb` to ONE `apt-get install`; do not turn that into a
   loop, or apt refuses the component over an installed older plug-in.
-- **User-facing text** says "Leia conversion" and "the Leia conversion runtime"; the vendor's
+- **User-facing text** says "DXR Leia Conversion" and "the Leia conversion runtime"; the vendor's
   technology name stays out of the installer UI and the Linux bundle's scripts (coverage check).
 - The bundle never installs the vendor's conversion runtime. macOS has no build of the component.
 
@@ -151,6 +152,12 @@ Full design rationale:
 - **License:** Apache-2.0 (the runtime stays BSL-1.0 as a Monado-aligned fork).
 
 ## Things to be careful about
+
+- **Component labels are display strings, never identity.** "DisplayXR" is the platform; every
+  component that runs on it is labelled "DXR <App>" (DXR Shell, DXR Leia SR Plug-in, DXR Model
+  Viewer, ...); the runtime and the bundle itself keep "DisplayXR". Detection, upgrade and
+  uninstall key on the fixed ARP key names (`DisplayXRShell`, `DisplayXRLeiaSR`, ...) and section
+  ids (`SecLeia`, ...), never on a label, so a rename never changes behaviour. Keep it that way.
 
 - **Don't strip ad-hoc signatures** from macOS dylibs when re-wrapping the runtime `.pkg`. `pkgutil --expand` / `pkgutil --flatten` preserve signatures by default; do NOT add `install_name_tool` or `codesign --remove-signature` to the build flow. Regression of `DisplayXR/displayxr-runtime#279` would SIGKILL the installed runtime at `dlopen`. The build script verifies the runtime payload's presence after re-wrap; extend that check if you change the rewrap flow.
 - **Don't auto-fire `publish-bundle.yml`.** It's `workflow_dispatch` for a reason (compat-test gate). The `assert-versions-in-sync` job exists to *fail-fast* on drift, not to repair pins.

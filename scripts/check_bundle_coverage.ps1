@@ -131,13 +131,16 @@ if ($sh  -notmatch 'process_component\s+leia_conversion\b')               { $wir
 if ($sh  -notmatch [regex]::Escape('leia-conversion-gate.sh'))           { $wiring += 'build-bundle.sh does not source scripts/lib/leia-conversion-gate.sh' }
 if ($linux -notmatch [regex]::Escape('leia-conversion-gate.sh'))         { $wiring += 'build-bundle-linux.sh does not source scripts/lib/leia-conversion-gate.sh' }
 if ($linux -notmatch 'COMPONENTS\+=\(leia_conversion\)')                 { $wiring += 'build-bundle-linux.sh never adds leia_conversion to COMPONENTS' }
-if ($nsi -notmatch '(?m)^\s*Section\s+"Leia conversion"\s+SecLeiaConv')  { $wiring += 'the bundle .nsi has no "Leia conversion" section (SecLeiaConv)' }
+if ($nsi -notmatch '(?m)^\s*Section\s+"[^"]+"\s+SecLeiaConv\s*$')      { $wiring += 'the bundle .nsi has no Leia conversion section (SecLeiaConv)' }
 if ($nsi -notmatch '(?m)^!ifdef LEIACONV_EXE')                           { $wiring += 'the bundle .nsi does not gate the section on LEIACONV_EXE' }
 
 # The section must come after the plug-in's: the handover depends on the order.
-$iLeia = $nsi.IndexOf('Section "Leia SR plug-in" SecLeia')
-$iConv = $nsi.IndexOf('Section "Leia conversion" SecLeiaConv')
-if ($iLeia -ge 0 -and $iConv -ge 0 -and $iConv -lt $iLeia) { $wiring += 'the "Leia conversion" section is declared BEFORE "Leia SR plug-in" (it must run after it)' }
+# Matched by section id, not by the label the user sees (labels are display
+# strings: the "DXR <App>" rename changed them, the ids never change).
+$mLeia = [regex]::Match($nsi, '(?m)^\s*Section\s+"[^"]+"\s+SecLeia\s*$')
+$mConv = [regex]::Match($nsi, '(?m)^\s*Section\s+"[^"]+"\s+SecLeiaConv\s*$')
+if (-not $mLeia.Success) { $wiring += 'the bundle .nsi has no Leia SR plug-in section (SecLeia)' }
+if ($mLeia.Success -and $mConv.Success -and $mConv.Index -lt $mLeia.Index) { $wiring += 'the Leia conversion section (SecLeiaConv) is declared BEFORE the Leia SR plug-in section (SecLeia) (it must run after it)' }
 
 # One gate version, three copies.
 $shMin  = if ($gateSh -match '(?m)^LEIA_CONVERSION_MIN_PLUGIN="([^"]+)"') { $Matches[1] } else { '<missing>' }
@@ -146,7 +149,7 @@ if ($shMin -ne $LeiaConversionMinPlugin -or $nsiMin -ne $LeiaConversionMinPlugin
     $wiring += "the gate version differs: leia_conversion_gate.ps1=$LeiaConversionMinPlugin, leia-conversion-gate.sh=$shMin, .nsi LEIACONV_MIN_LEIA_VER=$nsiMin"
 }
 
-# User-facing bundle text names the component "Leia conversion" and its
+# User-facing bundle text names the component "DXR Leia Conversion" and its
 # prerequisite "the Leia conversion runtime"; the vendor's technology name
 # stays out of the installer UI and the Linux bundle's scripts and README.
 $tech = 'Neur' + 'D'
