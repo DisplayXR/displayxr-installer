@@ -8,6 +8,7 @@
         says so.</string>
 
     <string name="opt_in_browser">Also install DXR Browser (large download, ~326 MB)</string>
+    <string name="opt_in_demo">Also install %1$s (optional demo)</string>
 
     <string name="btn_install">Install / update</string>
     <string name="btn_retry">Retry</string>

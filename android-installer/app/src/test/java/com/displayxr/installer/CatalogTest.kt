@@ -1,6 +1,7 @@
 package com.displayxr.installer
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -80,9 +81,32 @@ class CatalogTest {
     }
 
     @Test
-    fun `the browser is the only opt-in component and the runtime is first`() {
-        assertEquals(listOf("browser"), Catalog.COMPONENTS.filter { it.optIn }.map { it.id })
+    fun `the opt-in components are the two optional demos and the browser, and the runtime is first`() {
+        // Same set as install-android-bundle.sh's --with-earthview / --with-avatar / --with-browser.
+        assertEquals(listOf("earthview", "avatar", "browser"), Catalog.COMPONENTS.filter { it.optIn }.map { it.id })
+        assertEquals(Catalog.COMPONENTS.filter { it.optIn }, Catalog.OPT_IN)
         assertEquals("runtime", Catalog.COMPONENTS.first().id)
+        // The other three demos stay in the default set.
+        assertEquals(
+            listOf("modelviewer", "mediaplayer", "gaussiansplat"),
+            Catalog.COMPONENTS.filter { !it.optIn && it.id != "runtime" }.map { it.id },
+        )
+    }
+
+    @Test
+    fun `an opt-in box follows the remembered choice, else whether it is installed`() {
+        // Never touched: ticked only when already on the tablet, so an install keeps updating.
+        assertFalse(Catalog.optInDefault(null, Installed.Absent))
+        assertTrue(Catalog.optInDefault(null, Installed.Exact("0.14.7")))
+        // The owner's choice wins either way.
+        assertTrue(Catalog.optInDefault(true, Installed.Absent))
+        assertFalse(Catalog.optInDefault(false, Installed.Exact("0.14.7")))
+    }
+
+    @Test
+    fun `the browser keeps its original preference key`() {
+        assertEquals("browser_opt_in", Prefs.key("browser"))
+        assertEquals("opt_in_avatar", Prefs.key("avatar"))
     }
 }
 

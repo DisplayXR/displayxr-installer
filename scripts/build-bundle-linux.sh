@@ -79,9 +79,23 @@ esac
 # empty (it was empty on purpose until the plug-in dropped the provider). The
 # table wins whenever it has a value.
 LEIACONV_DEB_GLOB_FALLBACK="displayxr-leia-conversion_*_amd64.deb"
+# Demos the tarball does NOT carry (David, 2026-11-30: DXR Avatar and
+# DXR EarthView stay available but are not installed by default). Filtered
+# HERE, not in the runtime's DEMO_COMPONENTS, so `setup-displayxr --with-demos`
+# still installs all five. install.sh hands every bundled .deb to apt with no
+# per-package choice, so "unticked" on Linux means "not in the tarball"; the
+# README says where to get them.
+OPTIONAL_DEMOS=(avatar_demo earthview_demo)
 if [[ "$CORE_ONLY" -eq 0 ]]; then
-    # shellcheck disable=SC2206
-    COMPONENTS+=(${DEMO_COMPONENTS:-})
+    for d in ${DEMO_COMPONENTS:-}; do
+        skip=0
+        for o in "${OPTIONAL_DEMOS[@]}"; do [[ "$d" == "$o" ]] && skip=1; done
+        if [[ "$skip" -eq 1 ]]; then
+            echo "==> $d NOT bundled: optional demo, downloaded separately (see README.txt)"
+            continue
+        fi
+        COMPONENTS+=("$d")
+    done
 fi
 
 BUNDLE="$STAGE/DisplayXRBundle-$VERSION-linux-amd64"
@@ -214,6 +228,14 @@ $( [[ "$LEIACONV_CHAIN" -eq 1 ]] && printf '%s\n' "" \
 
 Bundled packages:
 $(cd "$DEBS" && for d in *.deb; do echo "  - $d"; done)
+
+Optional demos, not in this bundle: DXR Avatar and DXR EarthView. To add one,
+download its .deb from its release page and install it with apt, after this
+bundle (it provides the runtime they need):
+  https://github.com/DisplayXR/displayxr-demo-avatar/releases/tag/$(tag_for avatar_demo)
+  https://github.com/DisplayXR/displayxr-demo-earthview/releases/tag/$(tag_for earthview_demo)
+  sudo apt install ./displayxr-avatar_*_amd64.deb ./displayxr-earthview_*_amd64.deb
+DXR EarthView needs a Google Map Tiles API key.
 EOF
 
 OUT="$OUT_DIR/DisplayXRBundle-$VERSION-linux-amd64.tar.gz"

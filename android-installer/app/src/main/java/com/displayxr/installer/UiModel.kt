@@ -83,7 +83,8 @@ data class UiState(
     val pinSource: String = "",
     val globalError: String? = null,
     val rows: List<RowState> = emptyList(),
-    val browserOptIn: Boolean = false,
+    /** Ids of the opt-in components whose box is ticked ([Catalog.OPT_IN]). */
+    val optedIn: Set<String> = emptySet(),
     val summary: String = "",
     /** Set while the launch-once step is waiting for the owner to unlock. */
     val awaitingUnlock: Boolean = false,

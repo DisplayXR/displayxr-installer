@@ -31,11 +31,27 @@ Version 1 of the bundle ships unsigned. SmartScreen / Gatekeeper show a one-time
 | Leia conversion (2D→3D conversion from the display maker) | — (no macOS build) | ⏳ from the first bundle whose Leia SR plug-in is ≥ 2.24.0 | ⏳ same rule |
 | MCP Tools | — (Windows-only today) | ✅ | — |
 | Open Conversion provider (open-model 2D→3D) | — (no macOS build today) | ✅ | ⏳ ships a per-user tarball, not a `.deb` |
-| Demos (gauss, model viewer, media player, avatar, earthview) | ✅ | ✅ | ⏳ join when they ship a Linux `.deb` |
+| Demos: DXR Splat Viewer, DXR Model Viewer, DXR Media Player | ✅ | ✅ | ✅ |
+| Optional demos: DXR Avatar, DXR EarthView — offered **unticked** (ticked when already installed, so an install keeps updating) | ✅ embedded, unticked | ✅ **downloaded when ticked** (not embedded) | — not in the tarball; the README says where to get the `.deb`s |
 
 macOS users get a runtime-only install today; additional components join the bundle as they publish `.pkg` artifacts.
 
 The exact version pins for each release live in [`versions.json`](versions.json) at the tagged commit.
+
+### Optional demos: DXR Avatar and DXR EarthView
+
+Available, not installed by default. On **Windows** the bundle does not carry them: ticking one makes
+the bundle run the installed runtime's `dxr-get install avatar|earthview` after the runtime, which
+downloads the signed installer from the demo's GitHub release through the signed DisplayXR Catalog,
+checks its hash and Authenticode signer, and runs it silently — the same engine the runtime
+installer's component page, the DisplayXR Dashboard (*Apps*) and `displayxr-cli catalog install` use.
+Without a connection the bundle says so and finishes; the demo can be added later from any of those.
+An already-installed copy shows ticked and is updated (to the catalog's version, never downgraded)
+only when it is older than the bundle's pin; unticking it removes it, as for every component.
+On **macOS** productbuild cannot download, so both stay embedded but start unticked unless already
+installed. The **Linux** tarball leaves them out (`setup-displayxr --with-demos` still installs all
+five). The **Android** installer app lists them as opt-in boxes like the browser; the adb tablet
+bundle still carries them.
 
 ### Leia conversion: chained with the plug-in that stops carrying it
 

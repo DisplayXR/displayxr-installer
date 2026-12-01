@@ -8,7 +8,9 @@ You need only the tablet and Wi-Fi — no computer.
    asks to **allow installs from this source** — allow it for the browser / file manager, go back,
    tap **Install**.
 3. Open **DXR Installer** (called *DisplayXR Installer* in older versions). Tap **Allow this app to install apps**, switch it on, go back.
-4. Tick **Also install DXR Browser** if you want it (large download, ~330 MB).
+4. Tick **Also install DXR Browser** if you want it (large download, ~330 MB), and **DXR Avatar** /
+   **DXR EarthView** if you want those optional demos. A box starts ticked when that app is already
+   on the tablet, so it keeps being updated; your choice is remembered.
 5. Tap **INSTALL / UPDATE**. It first updates the tablet's **display services** — they appear as
    *"an update to this built-in application"*, which is expected — then installs the DisplayXR
    runtime and apps.

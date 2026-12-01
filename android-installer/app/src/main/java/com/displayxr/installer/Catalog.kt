@@ -28,7 +28,14 @@ data class Component(
      * trusted from here.
      */
     val packageName: String,
-    /** Opt-in components are not installed unless the user ticks them. */
+    /**
+     * Opt-in components are not installed unless their box is ticked. The box
+     * starts ticked when the component is already on the tablet (so an install
+     * keeps being updated) and otherwise unticked; once the owner touches it,
+     * that choice is remembered ([Prefs]). Same set as the opt-in flags of
+     * `install-android-bundle.sh` (`--with-browser`, `--with-avatar`,
+     * `--with-earthview`).
+     */
     val optIn: Boolean = false,
     /**
      * Manifest `<meta-data>` key carrying this component's DisplayXR version,
@@ -123,12 +130,15 @@ object Catalog {
             pinField = "gauss_demo",
             assetMatch = ANY_APK,
         ),
+        // EarthView and Avatar: optional demos (David, 2026-11-30) - available,
+        // not installed unless ticked. Still in the adb tablet bundle.
         Component(
             id = "earthview",
             displayName = "DXR EarthView",
             repo = "DisplayXR/displayxr-demo-earthview",
             pinField = "earthview_demo",
             packageName = "com.displayxr.earthview_vk_android",
+            optIn = true,
             assetMatch = ANY_APK,
         ),
         Component(
@@ -137,6 +147,7 @@ object Catalog {
             repo = "DisplayXR/displayxr-demo-avatar",
             pinField = "avatar_demo",
             packageName = "com.displayxr.avatar_vk_android",
+            optIn = true,
             assetMatch = ANY_APK,
         ),
         Component(
@@ -159,6 +170,18 @@ object Catalog {
     )
 
     val runtime: Component = COMPONENTS.first { it.id == "runtime" }
+
+    /** The components behind an opt-in box, in list order. */
+    val OPT_IN: List<Component> = COMPONENTS.filter { it.optIn }
+
+    /**
+     * Whether an opt-in box is ticked: the owner's remembered choice when there is
+     * one, else "is it already installed" - an installed component keeps being
+     * updated until the owner unticks it, and a new one is not installed unless
+     * they tick it.
+     */
+    fun optInDefault(remembered: Boolean?, installed: Installed): Boolean =
+        remembered ?: (installed !is Installed.Absent)
 
     /** Row id prefix of a display service, so it can never collide with a download. */
     const val SERVICE_ID_PREFIX = "service:"

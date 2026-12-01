@@ -42,8 +42,11 @@ class InstallerViewModel(app: Application) : AndroidViewModel(app) {
             rows = Catalog.components(targetDevice).map { RowState(it) },
             targetDevice = targetDevice,
             // Both survive a relaunch — see Prefs and RebootTracker for what went wrong
-            // on the NP02J when they did not.
-            browserOptIn = Prefs.browserOptIn(app),
+            // on the NP02J when they did not. An opt-in box the owner never touched
+            // follows "is it installed" (Catalog.optInDefault).
+            optedIn = Catalog.OPT_IN.filter {
+                Catalog.optInDefault(Prefs.optIn(app, it.id), ApkInstaller.installed(app, it))
+            }.map { it.id }.toSet(),
             rebootRequired = RebootTracker.isPending(app),
         )
     )
@@ -152,7 +155,7 @@ class InstallerViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
 
-            applyBrowserGate()
+            applyOptInGates()
             _state.update { it.copy(phase = Phase.READY, summary = plannedSummary()) }
             // Before a run the card is only raised when this run CANNOT fix it (the
             // manifest is unreachable, or a service row is refused): a plain "Update
@@ -229,12 +232,35 @@ class InstallerViewModel(app: Application) : AndroidViewModel(app) {
         else -> ""
     }
 
-    fun setBrowserOptIn(optIn: Boolean) {
-        if (optIn != _state.value.browserOptIn) Prefs.setBrowserOptIn(ctx, optIn)
-        _state.update { it.copy(browserOptIn = optIn) }
-        applyBrowserGate()
+    fun setOptIn(id: String, optIn: Boolean) {
+        if (optIn == id in _state.value.optedIn) return
+        Prefs.setOptIn(ctx, id, optIn)
+        _state.update { it.copy(optedIn = if (optIn) it.optedIn + id else it.optedIn - id) }
+        applyOptInGates()
         if (_state.value.phase == Phase.READY) {
             _state.update { it.copy(summary = plannedSummary()) }
+        }
+    }
+
+    /**
+     * Every opt-in row: SKIPPED when its box is not ticked, else planned (the
+     * browser additionally through its pair gate below).
+     */
+    private fun applyOptInGates() {
+        for (c in Catalog.OPT_IN) {
+            if (c.id == "browser") {
+                applyBrowserGate()
+                continue
+            }
+            val row = _state.value.rows.firstOrNull { it.component.id == c.id } ?: continue
+            if (row.status in TERMINAL_STATUSES || row.status in UNRESOLVABLE_STATUSES) continue
+            if (c.id !in _state.value.optedIn) {
+                setRow(c) {
+                    it.copy(status = RowStatus.SKIPPED, detail = "Optional. Tick its box above to include it.")
+                }
+            } else if (row.status == RowStatus.SKIPPED && row.asset != null) {
+                setRow(c) { it.copy(status = plannedStatus(it.installed, it.pin ?: ""), detail = detailFor(c, it.installed)) }
+            }
         }
     }
 
@@ -287,7 +313,7 @@ class InstallerViewModel(app: Application) : AndroidViewModel(app) {
         val row = snapshot.rows.first { it.component.id == browser.id }
 
         if (row.status in TERMINAL_STATUSES) return
-        if (!snapshot.browserOptIn) {
+        if (browser.id !in snapshot.optedIn) {
             setRow(browser) {
                 it.copy(status = RowStatus.SKIPPED, detail = "Not selected. Tick the box above to include it.")
             }
@@ -395,13 +421,13 @@ class InstallerViewModel(app: Application) : AndroidViewModel(app) {
                     continue
                 }
 
+                if (c.optIn && c.id !in _state.value.optedIn) {
+                    setRow(c) { it.copy(status = RowStatus.SKIPPED) }
+                    continue
+                }
                 if (c.id == "browser") {
                     // Re-evaluated here, not only at planning time: the runtime
                     // leg may just have changed the answer, in either direction.
-                    if (!_state.value.browserOptIn) {
-                        setRow(c) { it.copy(status = RowStatus.SKIPPED) }
-                        continue
-                    }
                     val runtimePin = _state.value.rows.first { it.component.id == "runtime" }.pin
                     val refusal = browserRefusal(runtimePin)
                     if (refusal != null) {
