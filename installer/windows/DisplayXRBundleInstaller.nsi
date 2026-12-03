@@ -681,6 +681,75 @@ Function CatalogInstall
 FunctionEnd
 
 ;--------------------------------
+; LeiaSRViaCatalog: on a PC with a Leia SR display and no LeiaSR runtime, install
+; the Leia SR plug-in through the DisplayXR Catalog, which installs the LeiaSR
+; runtime first (an external prerequisite of the catalog's `leia-sr` item, fetched
+; from the display maker's official download, size/SHA-256/Authenticode checked,
+; installed /S /SOURCE=displayxr). Everywhere else, and whenever this cannot run
+; (no dxr-get, offline, a failure), the section installs the plug-in it embeds,
+; exactly as before. The bundle ticks the plug-in on EVERY PC, so this must never
+; fetch LeiaSR (~330 MB, system services) without a detected Leia display: the
+; decision is the catalog's own `detected: high` (EDID match) for leia-sr AND its
+; LeiaSR prerequisite reading unmet AND installable. A present LeiaSR, any version,
+; is never touched here.
+;
+; Out: $0 = "done" when the catalog installed the plug-in (and LeiaSR); otherwise
+;      the reason it did not, for the log.
+;--------------------------------
+Var G_LeiaSRDecision
+
+Function LeiaSRViaCatalog
+    Push $1
+    Push $2
+    Push $3
+    Push $R1
+    ReadRegStr $R1 HKLM "Software\DisplayXR\Runtime" "InstallPath"
+    ${If} $R1 == ""
+    ${OrIfNot} ${FileExists} "$R1\dxr-get.exe"
+        StrCpy $0 "no dxr-get"
+        Goto lsr_out
+    ${EndIf}
+    ${If} $G_CatOffline == 1
+        StrCpy $0 "offline"
+        Goto lsr_out
+    ${EndIf}
+    StrCpy $3 "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
+    ${IfNot} ${FileExists} $3
+        StrCpy $3 "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
+    ${EndIf}
+    nsExec::ExecToStack /TIMEOUT=120000 `"$3" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$ErrorActionPreference='SilentlyContinue'; $$j = (& '$R1\dxr-get.exe' list --json --no-runtime 2>$$null | Out-String) | ConvertFrom-Json; $$rows = if ($$j.items) { $$j.items } else { $$j }; $$i = $$rows | Where-Object { $$_.id -eq 'leia-sr' } | Select-Object -First 1; $$p = $$i.prerequisites | Where-Object { $$_.name -eq 'LeiaSR Runtime' } | Select-Object -First 1; if (-not $$i) { 'noitem' } elseif ($$i.detected -ne 'high') { 'nodisplay' } elseif (-not $$p) { 'noprereq' } elseif ($$p.met) { 'present' } elseif (-not $$p.installable) { 'notinstallable' } else { 'fetch' }"`
+    Pop $1
+    Pop $2
+    StrCpy $G_LeiaSRDecision $2 5
+    ${If} $1 != 0
+    ${OrIf} $G_LeiaSRDecision != "fetch"
+        StrCpy $0 "catalog says: $2 (exit $1)"
+        Goto lsr_out
+    ${EndIf}
+
+    StrCpy $G_ChildRan 1
+    DetailPrint "A Leia SR display is connected and the LeiaSR runtime is missing: installing the Leia SR plug-in and the LeiaSR runtime from the DisplayXR Catalog (dxr-get install leia-sr)..."
+    nsExec::ExecToLog /TIMEOUT=600000 '"$R1\dxr-get.exe" install leia-sr --yes --no-runtime --no-start-service'
+    Pop $1
+    ${If} $1 == 0
+        StrCpy $0 "done"
+    ${Else}
+        ${If} $1 == 10
+        ${OrIf} $1 == 11
+            StrCpy $G_CatOffline 1
+        ${EndIf}
+        StrCpy $0 "dxr-get install leia-sr reported $1"
+        MessageBox MB_OK|MB_ICONEXCLAMATION "The LeiaSR runtime for your 3D display could not be installed (dxr-get exit $1). The DXR Leia SR plug-in is still installed; 3D starts once the LeiaSR runtime is there.$\n$\nTo add it later: run this installer again when you are online, or install DXR Leia SR Plug-in from the DisplayXR Dashboard (Components), or run:$\n$\n    displayxr-cli catalog install leia-sr" /SD IDOK
+    ${EndIf}
+
+  lsr_out:
+    Pop $R1
+    Pop $3
+    Pop $2
+    Pop $1
+FunctionEnd
+
+;--------------------------------
 ; CatalogDemoSection — the body of an optional demo that is downloaded, not
 ; embedded. Same diff-and-act template as every other section:
 ;   ticked + not installed            -> dxr-get install
@@ -1198,6 +1267,11 @@ SectionGroup /e "Vendor plug-ins" SecGrpVendors
         !insertmacro SkipIfRuntimeFailed "DXR Leia SR Plug-in"
         SetOutPath "$INSTDIR"
         ${If} ${SectionIsSelected} ${SecLeia}
+            Call LeiaSRViaCatalog
+            ${If} $0 == "done"
+                DetailPrint "DXR Leia SR Plug-in and the LeiaSR runtime - done (DisplayXR Catalog)."
+            ${Else}
+            DetailPrint "LeiaSR runtime not fetched ($0); installing the embedded DXR Leia SR plug-in."
             ${If} $G_LeiaInstalled == 0
                 DetailPrint "Installing Leia SR plug-in..."
                 File "${BUNDLE_STAGE}\${LEIA_EXE}"
@@ -1211,6 +1285,7 @@ SectionGroup /e "Vendor plug-ins" SecGrpVendors
                 Delete "$INSTDIR\${LEIA_EXE}"
             ${Else}
                 !insertmacro UpgradeOrSkip $G_LeiaVer "${LEIA_VER}" "${LEIA_EXE}" "DXR Leia SR Plug-in" "/NOSTART" 0
+            ${EndIf}
             ${EndIf}
         ${ElseIf} $G_LeiaInstalled == 1
             DetailPrint "Removing Leia SR plug-in..."
