@@ -111,6 +111,8 @@ data class UiState(
     val servicesWarning: String? = null,
     /** Licence notices published next to the service APKs (empty until the manifest is read). */
     val serviceLicenses: List<LicenseFile> = emptyList(),
+    /** The runtime's status provider, as last asked (Home's facts). */
+    val runtimeStatus: StatusProbe = StatusProbe.NotChecked,
 )
 
 /**

@@ -60,6 +60,7 @@ class InstallerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refresh() {
         if (_state.value.phase == Phase.RUNNING) return
+        checkRuntimeStatus()
         _state.update { s ->
             s.copy(
                 phase = Phase.RESOLVING,
@@ -257,7 +258,7 @@ class InstallerViewModel(app: Application) : AndroidViewModel(app) {
             if (row.status in TERMINAL_STATUSES || row.status in UNRESOLVABLE_STATUSES) continue
             if (c.id !in _state.value.optedIn) {
                 setRow(c) {
-                    it.copy(status = RowStatus.SKIPPED, detail = "Optional. Tick its box above to include it.")
+                    it.copy(status = RowStatus.SKIPPED, detail = "Optional. Tap Install, or tick \"Include in Update all\".")
                 }
             } else if (row.status == RowStatus.SKIPPED && row.asset != null) {
                 setRow(c) { it.copy(status = plannedStatus(it.installed, it.pin ?: ""), detail = detailFor(c, it.installed)) }
@@ -316,7 +317,7 @@ class InstallerViewModel(app: Application) : AndroidViewModel(app) {
         if (row.status in TERMINAL_STATUSES) return
         if (browser.id !in snapshot.optedIn) {
             setRow(browser) {
-                it.copy(status = RowStatus.SKIPPED, detail = "Not selected. Tick the box above to include it.")
+                it.copy(status = RowStatus.SKIPPED, detail = "Optional. Tap Install, or tick \"Include in Update all\".")
             }
             return
         }
@@ -363,7 +364,48 @@ class InstallerViewModel(app: Application) : AndroidViewModel(app) {
                 progressPercent = -1,
             )
         }
-        install(onlyId = id)
+        install(only = setOf(id))
+    }
+
+    /**
+     * The Components tab's per-row Install / Update. The same run as Update all, restricted
+     * to this component plus what it cannot go without, so the engine's order and gates are
+     * the ones that apply:
+     *  - a display service brings its pair: the two are one vendor release, and the engine
+     *    refuses head tracking over a core whose update failed;
+     *  - an app brings the runtime when the runtime is not installed (an app installed
+     *    without a runtime only fails later, at startup);
+     *  - the browser brings the runtime whenever the runtime is planned, because its pair
+     *    gate is checked against the runtime that is on the device after that leg.
+     * An opt-in component is ticked first (remembered, exactly as the old box did).
+     */
+    fun installComponent(id: String) {
+        val phase = _state.value.phase
+        if (phase != Phase.READY && phase != Phase.FINISHED) return
+        val row = _state.value.rows.firstOrNull { it.component.id == id } ?: return
+        val c = row.component
+        if (c.optIn && id !in _state.value.optedIn) setOptIn(id, true)
+        val rows = _state.value.rows
+        val ids = linkedSetOf(id)
+        if (Catalog.isService(c)) {
+            ids += rows.filter { Catalog.isService(it.component) && it.status in PLANNED_STATUSES }
+                .map { it.component.id }
+        } else if (id != Catalog.runtime.id) {
+            val rt = rows.firstOrNull { it.component.id == Catalog.runtime.id }
+            if (rt != null && rt.status in PLANNED_STATUSES &&
+                (rt.installed == Installed.Absent || id == "browser")
+            ) ids += rt.component.id
+        }
+        if (_state.value.rows.none { it.component.id in ids && it.status in PLANNED_STATUSES }) return
+        install(only = ids)
+    }
+
+    /** Ask the runtime's status provider again. Off the main thread; never on a timer. */
+    fun checkRuntimeStatus() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val probe = RuntimeStatusClient.probe(ctx)
+            _state.update { it.copy(runtimeStatus = probe, rebootRequired = it.rebootRequired || RebootTracker.isPending(ctx)) }
+        }
     }
 
     /** Whether a row offers RETRY: it failed, and there is something to fetch again. */
@@ -374,7 +416,7 @@ class InstallerViewModel(app: Application) : AndroidViewModel(app) {
             (phase == Phase.READY || phase == Phase.FINISHED)
     }
 
-    fun install(onlyId: String? = null) {
+    fun install(only: Set<String>? = null) {
         val phase = _state.value.phase
         if (phase == Phase.RUNNING || phase == Phase.RESOLVING) return
 
@@ -406,7 +448,7 @@ class InstallerViewModel(app: Application) : AndroidViewModel(app) {
             var runtimeInstalledNow = false
 
             for (c in _state.value.rows.map { it.component }) {
-                if (onlyId != null && c.id != onlyId) continue
+                if (only != null && c.id !in only) continue
                 if (Catalog.isService(c) && c.packageName != DisplayServices.DEVICE_SERVICE && coreServiceFailed) {
                     val r = _state.value.rows.first { it.component.id == c.id }
                     if (r.status in PLANNED_STATUSES) {
@@ -609,9 +651,9 @@ class InstallerViewModel(app: Application) : AndroidViewModel(app) {
                     },
                 )
             }
-            // A one-row retry only re-opens the runtime if that row WAS the runtime:
+            // A one-row retry or install only re-opens the runtime if that row WAS the runtime:
             // otherwise retrying a demo would yank the screen to the runtime dashboard.
-            if (runtimePresent && (onlyId == null || runtimeInstalledNow)) launchRuntimeOnceWhenUnlocked()
+            if (runtimePresent && (only == null || runtimeInstalledNow)) launchRuntimeOnceWhenUnlocked()
         }
     }
 

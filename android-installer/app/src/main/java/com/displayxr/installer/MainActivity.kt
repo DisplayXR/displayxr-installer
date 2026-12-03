@@ -2,12 +2,15 @@ package com.displayxr.installer
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
 import android.view.WindowManager
-import android.widget.CheckBox
+import android.widget.TextView
 import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -17,6 +20,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.displayxr.installer.databinding.ActivityMainBinding
 import com.displayxr.installer.databinding.RowComponentBinding
+import com.displayxr.installer.databinding.RowFactBinding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -29,8 +33,13 @@ class MainActivity : AppCompatActivity() {
     /** component id -> its row views, created once and updated in place. */
     private val rowViews = LinkedHashMap<String, RowComponentBinding>()
 
-    /** opt-in component id -> its box. */
-    private val optInBoxes = LinkedHashMap<String, CheckBox>()
+    /** The listing-only "Leia display plug-in" row (it ships inside the runtime APK, ADR-038). */
+    private var pluginRow: RowComponentBinding? = null
+
+    private enum class Tab { HOME, COMPONENTS }
+
+    private var tab = Tab.HOME
+    private var filter = Filter.ALL
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -38,22 +47,30 @@ class MainActivity : AppCompatActivity() {
         setContentView(ui.root)
         Foreground.appContext = applicationContext
 
+        savedInstanceState?.getString(K_TAB)?.let { name -> Tab.values().firstOrNull { it.name == name }?.let { tab = it } }
+        savedInstanceState?.getString(K_FILTER)?.let { name -> Filter.values().firstOrNull { it.name == name }?.let { filter = it } }
+
         ui.errorRetry.setOnClickListener { vm.refresh() }
         ui.servicesRetry.setOnClickListener { vm.refresh() }
         ui.unknownSourcesBtn.setOnClickListener { openUnknownSourcesSettings() }
         ui.overlayBtn.setOnClickListener { openRuntimeOverlaySettings() }
         ui.runtimeLaunchBtn.setOnClickListener { vm.launchRuntimeOnce() }
         ui.licensesBtn.setOnClickListener { showLicenses() }
-        // One box per opt-in component (Catalog.OPT_IN), in list order.
-        for (c in Catalog.OPT_IN) {
-            val box = CheckBox(this).apply {
-                text = if (c.id == "browser") getString(R.string.opt_in_browser)
-                else getString(R.string.opt_in_demo, c.displayName)
-                setOnCheckedChangeListener { _, checked -> vm.setOptIn(c.id, checked) }
-            }
-            ui.optIns.addView(box)
-            optInBoxes[c.id] = box
+        // "Check my setup": the same re-read as Check again (pins, installed versions,
+        // display services) plus the runtime's status. Nothing runs on a timer.
+        ui.checkSetupBtn.setOnClickListener {
+            if (vm.state.value.phase == Phase.RUNNING) vm.checkRuntimeStatus() else vm.refresh()
         }
+
+        ui.tabHome.setOnClickListener { showTab(Tab.HOME) }
+        ui.tabComponents.setOnClickListener { showTab(Tab.COMPONENTS) }
+        ui.filterAll.setOnClickListener { setFilter(Filter.ALL) }
+        ui.filterInstalled.setOnClickListener { setFilter(Filter.INSTALLED) }
+        ui.filterUpdates.setOnClickListener { setFilter(Filter.UPDATES) }
+
+        ui.factRecognised.label.setText(R.string.fact_recognised)
+        ui.fact3dOn.label.setText(R.string.fact_3d_on)
+        ui.factSeesYou.label.setText(R.string.fact_sees_you)
 
         ui.installBtn.setOnClickListener {
             val s = vm.state.value
@@ -67,6 +84,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        showTab(tab)
+
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 vm.state.collect { render(it) }
@@ -74,6 +93,25 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (vm.state.value.phase == Phase.IDLE) vm.refresh()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(K_TAB, tab.name)
+        outState.putString(K_FILTER, filter.name)
+    }
+
+    private fun showTab(t: Tab) {
+        tab = t
+        ui.homePane.visibility = if (t == Tab.HOME) View.VISIBLE else View.GONE
+        ui.componentsPane.visibility = if (t == Tab.COMPONENTS) View.VISIBLE else View.GONE
+        ui.tabHome.isSelected = t == Tab.HOME
+        ui.tabComponents.isSelected = t == Tab.COMPONENTS
+    }
+
+    private fun setFilter(f: Filter) {
+        filter = f
+        render(vm.state.value)
     }
 
     override fun onResume() {
@@ -92,6 +130,9 @@ class MainActivity : AppCompatActivity() {
         // app-op, so both are re-read here rather than cached from onCreate.
         renderPermissionCards()
         vm.refreshInstalledVersions()
+        // Opening the app (or coming back to it) is one of the two moments Home is checked;
+        // the other is "Check my setup". The status call is local and cheap.
+        vm.checkRuntimeStatus()
     }
 
     override fun onPause() {
@@ -102,11 +143,6 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------------- UI
 
     private fun render(s: UiState) {
-        for ((id, box) in optInBoxes) {
-            val want = id in s.optedIn
-            if (box.isChecked != want) box.isChecked = want
-        }
-
         ui.errorCard.visibility = if (s.globalError == null) View.GONE else View.VISIBLE
         ui.errorText.text = s.globalError.orEmpty()
         ui.rebootCard.visibility = if (s.rebootRequired) View.VISIBLE else View.GONE
@@ -118,7 +154,8 @@ class MainActivity : AppCompatActivity() {
         ui.servicesText.text = s.servicesWarning.orEmpty()
         ui.servicesRetry.isEnabled = s.phase != Phase.RUNNING && s.phase != Phase.RESOLVING
 
-        for (row in s.rows) renderRow(row)
+        renderHome(s)
+        renderComponents(s)
 
         // A run can take many minutes on a large download, and this app must stay
         // foreground across it: that is both how the confirmation intents get a
@@ -133,6 +170,7 @@ class MainActivity : AppCompatActivity() {
         ui.runtimeLaunchBtn.visibility =
             if (s.phase == Phase.FINISHED || s.awaitingUnlock) View.VISIBLE else View.GONE
 
+        val planned = ComponentsModel.updateCount(s.rows)
         ui.installBtn.isEnabled = when (s.phase) {
             Phase.RESOLVING, Phase.RUNNING -> false
             else -> true
@@ -140,12 +178,19 @@ class MainActivity : AppCompatActivity() {
         ui.installBtn.text = when (s.phase) {
             Phase.RESOLVING -> "Checking versions…"
             Phase.RUNNING -> "Installing…"
-            Phase.FINISHED -> "Check again"
+            Phase.FINISHED -> getString(R.string.btn_check_again)
             Phase.IDLE -> if (s.globalError != null) getString(R.string.btn_retry) else "Check versions"
             Phase.READY ->
-                if (s.rows.any { it.status in PLANNED_STATUSES }) getString(R.string.btn_install)
-                else "Check again"
+                if (planned == 0) getString(R.string.btn_check_again)
+                // "Update all" runs the engine's one flow over every planned row, in its own
+                // order (display services, runtime, apps). On a tablet that is missing part of
+                // the stack that flow also installs it, and the label says so.
+                else if (ComponentsModel.includesNewInstalls(s.rows)) getString(R.string.btn_install_update_all, planned)
+                else getString(R.string.btn_update_all, planned)
         }
+
+        ui.componentsBadge.visibility = if (planned > 0) View.VISIBLE else View.GONE
+        ui.componentsBadge.text = planned.toString()
 
         ui.pinSource.text = buildString {
             append(s.pinSource)
@@ -156,25 +201,176 @@ class MainActivity : AppCompatActivity() {
         }
 
         renderPermissionCards()
+        ui.attentionNone.visibility = if (anyAttention(s)) View.GONE else View.VISIBLE
     }
 
-    private fun renderRow(row: RowState) {
+    // ----------------------------------------------------------------- Home
+
+    private fun renderHome(s: UiState) {
+        val facts = HomeStatus.facts(s.runtimeStatus, s.rebootRequired, s.targetDevice)
+
+        val (title, color) = when (facts.verdict) {
+            Verdict.WORKING -> R.string.verdict_working to R.color.dxr_ok
+            Verdict.OFF -> R.string.verdict_off to R.color.dxr_warn
+            Verdict.RESTART_NEEDED -> R.string.verdict_restart to R.color.dxr_error
+            Verdict.UNKNOWN -> R.string.verdict_unknown to R.color.dxr_muted
+        }
+        ui.verdictTitle.setText(title)
+        ui.verdictTitle.setTextColor(ContextCompat.getColor(this, color))
+
+        val model = Build.MODEL ?: "This device"
+        val services = s.rows.firstOrNull { it.component.packageName == DisplayServices.DEVICE_SERVICE }?.installed
+        ui.verdictSubtitle.text = when {
+            services != null && services !is Installed.Absent ->
+                getString(R.string.subtitle_services, model, services.label())
+            s.targetDevice -> getString(R.string.subtitle_services, model, "not read yet")
+            else -> getString(R.string.subtitle_no_services, model)
+        }
+
+        renderFact(ui.factRecognised, facts.recognised)
+        renderFact(ui.fact3dOn, facts.threeDOn)
+        renderFact(ui.factSeesYou, facts.seesYou)
+
+        val hint = when (facts.hint) {
+            StatusHint.NONE -> null
+            StatusHint.RUNTIME_NOT_INSTALLED -> getString(R.string.hint_runtime_not_installed)
+            StatusHint.OPEN_RUNTIME_ONCE -> getString(R.string.hint_open_runtime_once)
+            StatusHint.REFUSED -> getString(R.string.hint_refused)
+            StatusHint.UNREADABLE ->
+                getString(R.string.hint_unreadable, (s.runtimeStatus as? StatusProbe.Failed)?.why ?: "no reply")
+            StatusHint.UPDATE_RUNTIME -> getString(R.string.hint_update_runtime)
+            StatusHint.OPEN_A_3D_APP -> getString(R.string.hint_open_a_3d_app)
+        }
+        ui.statusHint.visibility = if (hint == null) View.GONE else View.VISIBLE
+        ui.statusHint.text = hint.orEmpty()
+
+        renderAttentionRows(s)
+    }
+
+    private fun renderFact(b: RowFactBinding, f: Fact) {
+        val (text, color) = when (f) {
+            Fact.YES -> R.string.fact_yes to R.color.dxr_ok
+            Fact.NO -> R.string.fact_no to R.color.dxr_warn
+            Fact.UNKNOWN -> R.string.fact_unknown to R.color.dxr_muted
+            Fact.AFTER_RESTART -> R.string.fact_after_restart to R.color.dxr_warn
+        }
+        b.value.setText(text)
+        b.value.setTextColor(ContextCompat.getColor(this, color))
+    }
+
+    /**
+     * One line per row the engine already flags: the statuses plannedSummary() counts as
+     * "need attention", plus a failed or stalled install. Nothing new is checked here.
+     */
+    private fun attentionRows(s: UiState): List<RowState> =
+        s.rows.filter { it.status in ATTENTION_ROW_STATUSES }
+
+    private fun anyAttention(s: UiState): Boolean =
+        s.globalError != null || s.rebootRequired || s.servicesWarning != null ||
+            !packageManager.canRequestPackageInstalls() || attentionRows(s).isNotEmpty() ||
+            ui.runtimeLaunchBtn.visibility == View.VISIBLE
+
+    private fun renderAttentionRows(s: UiState) {
+        val rows = attentionRows(s)
+        val box = ui.attentionRows
+        box.removeAllViews()
+        for (row in rows) {
+            val (label, color) = statusLabel(row)
+            val tv = TextView(this).apply {
+                text = buildString {
+                    append(row.component.displayName).append(" — ").append(label)
+                    if (row.detail.isNotBlank()) append("\n").append(row.detail)
+                }
+                textSize = 13f
+                setTextColor(ContextCompat.getColor(this@MainActivity, color))
+                setBackgroundResource(R.drawable.card_bg)
+                val pad = dp(14)
+                setPadding(pad, pad, pad, pad)
+                setOnClickListener { showTab(Tab.COMPONENTS) }
+            }
+            box.addView(tv)
+            (tv.layoutParams as? android.widget.LinearLayout.LayoutParams)?.bottomMargin = dp(12)
+        }
+    }
+
+    // ----------------------------------------------------------- Components
+
+    private fun renderComponents(s: UiState) {
+        val planned = ComponentsModel.updateCount(s.rows)
+        ui.filterUpdates.text = getString(R.string.filter_updates, planned)
+        ui.filterAll.isSelected = filter == Filter.ALL
+        ui.filterInstalled.isSelected = filter == Filter.INSTALLED
+        ui.filterUpdates.isSelected = filter == Filter.UPDATES
+
+        var platformShown = 0
+        var appsShown = 0
+        for (row in s.rows) {
+            val shown = ComponentsModel.matches(row, filter)
+            val b = renderRow(row, s)
+            b.root.visibility = if (shown) View.VISIBLE else View.GONE
+            if (shown) {
+                if (ComponentsModel.isPlatform(row.component)) platformShown++ else appsShown++
+            }
+            // The plug-in row sits right under the runtime, and follows its visibility under
+            // "Installed" (it is installed exactly when the runtime is).
+            if (row.component.id == Catalog.runtime.id) {
+                val p = pluginRow()
+                val pShown = filter == Filter.ALL || (filter == Filter.INSTALLED && row.installed !is Installed.Absent)
+                p.root.visibility = if (pShown) View.VISIBLE else View.GONE
+                if (pShown) platformShown++
+            }
+        }
+        ui.groupDisplayxrTitle.visibility = if (platformShown > 0) View.VISIBLE else View.GONE
+        ui.groupAppsTitle.visibility = if (appsShown > 0) View.VISIBLE else View.GONE
+    }
+
+    /** The Leia display plug-in: listed so the owner sees it exists, with no action. */
+    private fun pluginRow(): RowComponentBinding = pluginRow ?: run {
+        val runtimeIdx = rowViews[Catalog.runtime.id]?.let { ui.groupDisplayxr.indexOfChild(it.root) } ?: -1
+        val b = RowComponentBinding.inflate(layoutInflater, ui.groupDisplayxr, false)
+        ui.groupDisplayxr.addView(b.root, if (runtimeIdx >= 0) runtimeIdx + 1 else ui.groupDisplayxr.childCount)
+        b.name.setText(R.string.leia_plugin_name)
+        b.versions.setText(R.string.part_of_runtime)
+        setChip(b.chip, getString(R.string.part_of_runtime), R.color.dxr_info)
+        b.actions.visibility = View.GONE
+        pluginRow = b
+        b
+    }
+
+    private fun renderRow(row: RowState, s: UiState): RowComponentBinding {
         val b = rowViews.getOrPut(row.component.id) {
-            RowComponentBinding.inflate(layoutInflater, ui.rows, true)
+            val parent = if (ComponentsModel.isPlatform(row.component)) ui.groupDisplayxr else ui.groupApps
+            RowComponentBinding.inflate(layoutInflater, parent, true)
         }
 
         b.name.text = row.component.displayName
-        b.versions.text = buildString {
-            append("pinned ").append(row.pin ?: "—")
-            // Never a bare number here for a package whose version cannot be
-            // compared: Installed.label() prints "unknown (Chromium 154.0.…)".
-            append("   installed ").append(row.installed.label())
-            row.asset?.let { append("\n").append(it.name) }
-            row.component.service?.let { append("\n").append(it.fileName).append("  (").append(DisplayServices.HOST.removePrefix("https://")).append(")") }
-        }
+        b.versions.text = ComponentsModel.versionLine(row)
 
+        // The app's own icon, when it is installed and has one. Nothing is fetched.
+        val icon = if (row.installed is Installed.Absent || Catalog.isService(row.component)) null
+        else runCatching { packageManager.getApplicationIcon(row.component.packageName) }.getOrNull()
+        b.icon.visibility = if (icon != null) View.VISIBLE else View.GONE
+        b.icon.setImageDrawable(icon)
+
+        val (chipText, chipColor) = chipLabel(ComponentsModel.chip(row))
+        setChip(b.chip, chipText, chipColor)
+
+        // The engine's detail for this row (progress, a refusal and its reason, a failure,
+        // an unreadable version) keeps showing: it is the explanation behind the chip.
         val (label, color) = statusLabel(row)
-        b.status.text = if (row.detail.isBlank()) label else "$label\n${row.detail}"
+        val detail = buildString {
+            if (row.status in DETAIL_LABEL_STATUSES) append(label)
+            if (row.detail.isNotBlank()) {
+                if (isNotEmpty()) append("\n")
+                append(row.detail)
+            }
+            if (row.component.id == "browser" && row.installed is Installed.Absent && row.status == RowStatus.SKIPPED) {
+                if (isNotEmpty()) append("\n")
+                append(getString(R.string.browser_size_note))
+            }
+        }
+        b.status.visibility = if (detail.isBlank()) View.GONE else View.VISIBLE
+        b.status.text = detail
         b.status.setTextColor(ContextCompat.getColor(this, color))
 
         when {
@@ -192,27 +388,78 @@ class MainActivity : AppCompatActivity() {
             else -> b.progress.visibility = View.GONE
         }
 
-        // The only row action left is RETRY on a confirmation that never
-        // appeared. There is deliberately NO uninstall button: it was offered on
-        // the strength of a version comparison the code could not make, and on
-        // this OEM build the uninstall dialog opens and closes again in the same
-        // second without doing anything — so it would be a destructive-looking
-        // control that does nothing, chosen for a reason that was wrong.
-        if (row.status == RowStatus.CONFIRM_STALLED) {
-            b.action.visibility = View.VISIBLE
-            b.action.text = getString(R.string.btn_retry_confirm)
-            b.action.setOnClickListener { vm.retryConfirmation() }
-        } else if (vm.canRetry(row)) {
-            // Per-row retry after a failure (a dropped download, a cancelled dialog).
-            // Before it existed, the only way back from a failed row was relaunching.
-            b.action.visibility = View.VISIBLE
-            b.action.text = getString(R.string.btn_retry_download)
-            b.action.setOnClickListener { vm.retryRow(row.component.id) }
+        // Opt-in rows keep the old box's meaning: ticked = included in Update all. Unticking
+        // an installed one stops updating it; nothing is ever uninstalled from here.
+        val idle = s.phase == Phase.READY || s.phase == Phase.FINISHED
+        if (row.component.optIn) {
+            b.optIn.visibility = View.VISIBLE
+            b.optIn.setOnCheckedChangeListener(null)
+            b.optIn.isChecked = row.component.id in s.optedIn
+            b.optIn.isEnabled = s.phase != Phase.RUNNING
+            b.optIn.setOnCheckedChangeListener { _, checked -> vm.setOptIn(row.component.id, checked) }
         } else {
+            b.optIn.visibility = View.INVISIBLE
+            b.optIn.setOnCheckedChangeListener(null)
+        }
+
+        // There is deliberately NO uninstall action: it was once offered on the strength of a
+        // version comparison the code could not make, and on this OEM build the uninstall
+        // dialog opens and closes again in the same second without doing anything.
+        val launchable = row.installed !is Installed.Absent &&
+            packageManager.getLaunchIntentForPackage(row.component.packageName) != null
+        val action = ComponentsModel.action(row, idle, vm.canRetry(row), launchable)
+        val (actionText, onClick) = when (action) {
+            RowAction.NONE -> null to null
+            RowAction.RETRY_CONFIRM -> getString(R.string.btn_retry_confirm) to { vm.retryConfirmation() }
+            RowAction.RETRY -> getString(R.string.btn_retry_download) to { vm.retryRow(row.component.id) }
+            RowAction.UPDATE -> getString(R.string.btn_update) to { vm.installComponent(row.component.id) }
+            RowAction.INSTALL -> getString(R.string.btn_install_one) to { vm.installComponent(row.component.id) }
+            RowAction.OPEN -> getString(R.string.btn_open) to { openApp(row.component) }
+        }
+        if (actionText == null || onClick == null) {
             b.action.visibility = View.GONE
             b.action.setOnClickListener(null)
+        } else {
+            b.action.visibility = View.VISIBLE
+            b.action.text = actionText
+            b.action.setOnClickListener { onClick() }
+        }
+        b.actions.visibility =
+            if (row.component.optIn || action != RowAction.NONE) View.VISIBLE else View.GONE
+        return b
+    }
+
+    private fun chipLabel(c: Chip): Pair<String, Int> = when (c) {
+        Chip.INSTALLED -> "Installed" to R.color.dxr_ok
+        Chip.UPDATE -> "Update available" to R.color.dxr_accent
+        Chip.AVAILABLE -> "Available" to R.color.dxr_info
+        Chip.PART_OF_RUNTIME -> getString(R.string.part_of_runtime) to R.color.dxr_info
+        Chip.CHECKING -> "Checking…" to R.color.dxr_muted
+        Chip.WORKING -> "Installing…" to R.color.dxr_accent
+        Chip.WAITING -> "Waiting" to R.color.dxr_warn
+        Chip.FAILED -> "Failed" to R.color.dxr_error
+        Chip.REFUSED -> "Refused" to R.color.dxr_error
+        Chip.UNAVAILABLE -> "Unavailable" to R.color.dxr_warn
+    }
+
+    private fun setChip(tv: TextView, text: String, colorRes: Int) {
+        val c = ContextCompat.getColor(this, colorRes)
+        tv.text = text
+        tv.setTextColor(c)
+        tv.background = GradientDrawable().apply {
+            cornerRadius = dp(999).toFloat()
+            setColor((c and 0x00FFFFFF) or 0x26000000)
+            setStroke(dp(1), ColorStateList.valueOf(c))
         }
     }
+
+    private fun openApp(c: Component) {
+        val intent = packageManager.getLaunchIntentForPackage(c.packageName) ?: return
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { startActivity(intent) }
+    }
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     private fun statusLabel(row: RowState): Pair<String, Int> = when (row.status) {
         RowStatus.PENDING -> "—" to R.color.dxr_muted
@@ -316,5 +563,23 @@ class MainActivity : AppCompatActivity() {
         for (i in listOf(targeted, list, details)) {
             if (runCatching { startActivity(i) }.isSuccess) return
         }
+    }
+
+    private companion object {
+        const val K_TAB = "tab"
+        const val K_FILTER = "filter"
+
+        /** Rows listed under Home's "Needs attention". */
+        val ATTENTION_ROW_STATUSES = setOf(
+            RowStatus.MISSING, RowStatus.UNRESOLVED, RowStatus.BLOCKED, RowStatus.NEWER_INSTALLED,
+            RowStatus.FAILED, RowStatus.CONFIRM_STALLED,
+        )
+
+        /** Statuses whose sentence adds something the chip does not already say. */
+        val DETAIL_LABEL_STATUSES = setOf(
+            RowStatus.NOT_PINNED, RowStatus.MISSING, RowStatus.UNRESOLVED, RowStatus.NEWER_INSTALLED,
+            RowStatus.UPDATE_UNVERIFIABLE, RowStatus.DOWNLOADING, RowStatus.INSTALLING,
+            RowStatus.CONFIRM_STALLED,
+        )
     }
 }

@@ -4,260 +4,500 @@
     android:layout_height="match_parent"
     android:orientation="vertical">
 
-    <ScrollView
-        android:id="@+id/scroll"
+    <TextView
+        android:id="@+id/appTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="20dp"
+        android:paddingTop="18dp"
+        android:paddingEnd="20dp"
+        android:paddingBottom="6dp"
+        android:text="@string/app_name"
+        android:textColor="@color/dxr_fg"
+        android:textSize="22sp"
+        android:textStyle="bold" />
+
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1"
-        android:fillViewport="true">
+        android:layout_weight="1">
+
+        <!-- ============================== HOME ============================== -->
+        <ScrollView
+            android:id="@+id/homePane"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="20dp">
+
+                <!-- Verdict. Never says 3D is on (or off) from missing data. -->
+                <LinearLayout
+                    style="@style/Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <TextView
+                        android:id="@+id/verdictTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/verdict_unknown"
+                        android:textSize="26sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/verdictSubtitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:textColor="@color/dxr_muted"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    style="@style/Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
+                        android:text="@string/display_card_title"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+
+                    <include
+                        android:id="@+id/factRecognised"
+                        layout="@layout/row_fact" />
+
+                    <include
+                        android:id="@+id/fact3dOn"
+                        layout="@layout/row_fact" />
+
+                    <include
+                        android:id="@+id/factSeesYou"
+                        layout="@layout/row_fact" />
+
+                    <TextView
+                        android:id="@+id/statusHint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:textColor="@color/dxr_muted"
+                        android:textSize="13sp"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <TextView
+                    style="@style/SectionTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/attention_title" />
+
+                <TextView
+                    android:id="@+id/attentionNone"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp"
+                    android:text="@string/attention_none"
+                    android:textColor="@color/dxr_muted"
+                    android:textSize="13sp" />
+
+                <!-- Global failure state. Anything that stops the whole run — no
+                     network, an unreadable versions.json, a throttled GitHub API —
+                     lands here with the reason and a Retry, never as a spinner that
+                     never resolves. -->
+                <LinearLayout
+                    android:id="@+id/errorCard"
+                    style="@style/Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/errorText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textColor="@color/dxr_error"
+                        android:textSize="14sp" />
+
+                    <Button
+                        android:id="@+id/errorRetry"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/btn_retry" />
+                </LinearLayout>
+
+                <!-- Shown once a display service has been installed (3D tablets only). A reboot is the one post-install step
+                     whose omission is invisible: everything reports 3D while the glass
+                     stays 2D. So it is a card at the top, not a line in a row. -->
+                <LinearLayout
+                    android:id="@+id/rebootCard"
+                    style="@style/Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/reboot_title"
+                        android:textColor="@color/dxr_error"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="@string/reboot_body"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <!-- The display services on this tablet are older than the pin: DisplayXR runs,
+                     but content stays 2D, vertical parallax is inverted and apps can freeze. Raised
+                     when this run cannot fix it (the services host is unreachable) and after any run
+                     that ends in that state, so a factory core never reads as "done". -->
+                <LinearLayout
+                    android:id="@+id/servicesCard"
+                    style="@style/Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/services_title"
+                        android:textColor="@color/dxr_error"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/servicesText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:textSize="13sp" />
+
+                    <Button
+                        android:id="@+id/servicesRetry"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/btn_check_again" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/unknownSourcesCard"
+                    style="@style/Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/unknown_sources_title"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="@string/unknown_sources_body"
+                        android:textSize="13sp" />
+
+                    <Button
+                        android:id="@+id/unknownSourcesBtn"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/btn_allow_unknown_sources" />
+                </LinearLayout>
+
+                <!-- One line per component row that needs attention (refused, failed, could
+                     not be resolved, newer than the pin...), built by MainActivity from the
+                     same statuses the engine already computes. -->
+                <LinearLayout
+                    android:id="@+id/attentionRows"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+
+                <!-- The launch-once step runs automatically at the end of a run.
+                     This is the manual handle for when it could not: a locked screen
+                     that stayed locked, or a runtime whose launcher would not
+                     resolve. Without it the owner has no way back to that step. -->
+                <Button
+                    android:id="@+id/runtimeLaunchBtn"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp"
+                    android:text="@string/btn_open_runtime"
+                    android:visibility="gone" />
+
+                <LinearLayout
+                    android:id="@+id/overlayCard"
+                    style="@style/Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/overlay_title"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="@string/overlay_body"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/overlayState"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <Button
+                        android:id="@+id/overlayBtn"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/btn_grant_overlay" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/checkSetupBtn"
+                    style="@style/PillButton.Primary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/btn_check_setup" />
+            </LinearLayout>
+        </ScrollView>
+
+        <!-- =========================== COMPONENTS =========================== -->
+        <LinearLayout
+            android:id="@+id/componentsPane"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <ScrollView
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:fillViewport="true">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingStart="20dp"
+                    android:paddingTop="8dp"
+                    android:paddingEnd="20dp"
+                    android:paddingBottom="12dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/filterAll"
+                            style="@style/FilterChip"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/filter_all"
+                            android:textColor="@color/filter_text" />
+
+                        <TextView
+                            android:id="@+id/filterInstalled"
+                            style="@style/FilterChip"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/filter_installed"
+                            android:textColor="@color/filter_text" />
+
+                        <TextView
+                            android:id="@+id/filterUpdates"
+                            style="@style/FilterChip"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textColor="@color/filter_text" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/groupDisplayxrTitle"
+                        style="@style/SectionTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/group_displayxr" />
+
+                    <LinearLayout
+                        android:id="@+id/groupDisplayxr"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+
+                    <TextView
+                        android:id="@+id/groupAppsTitle"
+                        style="@style/SectionTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/group_apps" />
+
+                    <LinearLayout
+                        android:id="@+id/groupApps"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+
+                    <TextView
+                        android:id="@+id/pinSource"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:textColor="@color/dxr_muted"
+                        android:textSize="12sp"
+                        android:typeface="monospace" />
+
+                    <!-- The display services are redistributed vendor binaries, and their licences
+                         require the notices to travel with them. They are published beside the APKs
+                         on the services host; this is where a person can read them. -->
+                    <Button
+                        android:id="@+id/licensesBtn"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/btn_licenses"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:text="@string/footer_launch_once"
+                        android:textColor="@color/dxr_muted"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:text="@string/not_automated_title"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="@string/not_automated_body"
+                        android:textColor="@color/dxr_muted"
+                        android:textSize="12sp" />
+                </LinearLayout>
+            </ScrollView>
+
+            <Button
+                android:id="@+id/installBtn"
+                style="@style/PillButton.Primary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:layout_marginTop="8dp"
+                android:layout_marginEnd="16dp"
+                android:layout_marginBottom="12dp"
+                android:text="@string/btn_install" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <!-- Bottom navigation: a plain bar, no extra dependency. Settings and
+         Troubleshooting are P2. -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="64dp"
+        android:background="@color/dxr_nav"
+        android:gravity="center"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp">
 
         <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="20dp">
+            android:id="@+id/tabHome"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:background="@drawable/nav_indicator"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="horizontal">
 
             <TextView
+                android:id="@+id/tabHomeLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/app_name"
-                android:textSize="24sp"
+                android:duplicateParentState="true"
+                android:text="@string/tab_home"
+                android:textColor="@color/nav_text"
+                android:textSize="15sp"
                 android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/tabComponents"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:background="@drawable/nav_indicator"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="horizontal">
 
             <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="@string/subtitle"
-                android:textSize="13sp" />
-
-            <TextView
-                android:id="@+id/pinSource"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:layout_marginBottom="14dp"
-                android:textSize="12sp"
-                android:typeface="monospace" />
-
-            <!-- Global failure state. Anything that stops the whole run — no
-                 network, an unreadable versions.json, a throttled GitHub API —
-                 lands here with the reason and a Retry, never as a spinner that
-                 never resolves. -->
-            <LinearLayout
-                android:id="@+id/errorCard"
-                style="@style/Card"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:visibility="gone">
-
-                <TextView
-                    android:id="@+id/errorText"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:textColor="@color/dxr_error"
-                    android:textSize="14sp" />
-
-                <Button
-                    android:id="@+id/errorRetry"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="@string/btn_retry" />
-            </LinearLayout>
-
-            <!-- Shown once a display service has been installed (3D tablets only). A reboot is the one post-install step
-                 whose omission is invisible: everything reports 3D while the glass
-                 stays 2D. So it is a card at the top, not a line in a row. -->
-            <LinearLayout
-                android:id="@+id/rebootCard"
-                style="@style/Card"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:visibility="gone">
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/reboot_title"
-                    android:textColor="@color/dxr_error"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:text="@string/reboot_body"
-                    android:textSize="13sp" />
-            </LinearLayout>
-
-            <!-- The display services on this tablet are older than the pin: DisplayXR runs,
-                 but content stays 2D, vertical parallax is inverted and apps can freeze. Raised
-                 when this run cannot fix it (the services host is unreachable) and after any run
-                 that ends in that state, so a factory core never reads as "done". -->
-            <LinearLayout
-                android:id="@+id/servicesCard"
-                style="@style/Card"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:visibility="gone">
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/services_title"
-                    android:textColor="@color/dxr_error"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/servicesText"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:textSize="13sp" />
-
-                <Button
-                    android:id="@+id/servicesRetry"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="@string/btn_check_again" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/unknownSourcesCard"
-                style="@style/Card"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:visibility="gone">
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/unknown_sources_title"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:text="@string/unknown_sources_body"
-                    android:textSize="13sp" />
-
-                <Button
-                    android:id="@+id/unknownSourcesBtn"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="@string/btn_allow_unknown_sources" />
-            </LinearLayout>
-
-            <!-- One CheckBox per opt-in component (Catalog.OPT_IN), added by MainActivity. -->
-            <LinearLayout
-                android:id="@+id/optIns"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
-                android:orientation="vertical" />
-
-            <LinearLayout
-                android:id="@+id/rows"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical" />
-
-            <!-- The launch-once step runs automatically at the end of a run.
-                 This is the manual handle for when it could not: a locked screen
-                 that stayed locked, or a runtime whose launcher would not
-                 resolve. Without it the owner has no way back to that step. -->
-            <Button
-                android:id="@+id/runtimeLaunchBtn"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="@string/btn_open_runtime"
-                android:visibility="gone" />
-
-            <LinearLayout
-                android:id="@+id/overlayCard"
-                style="@style/Card"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp">
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/overlay_title"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:text="@string/overlay_body"
-                    android:textSize="13sp" />
-
-                <TextView
-                    android:id="@+id/overlayState"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
-
-                <Button
-                    android:id="@+id/overlayBtn"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="@string/btn_grant_overlay" />
-            </LinearLayout>
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:text="@string/footer_launch_once"
-                android:textSize="12sp" />
-
-            <!-- The display services are redistributed vendor binaries, and their licences
-                 require the notices to travel with them. They are published beside the APKs
-                 on the services host; this is where a person can read them. -->
-            <Button
-                android:id="@+id/licensesBtn"
-                style="?android:attr/borderlessButtonStyle"
+                android:id="@+id/tabComponentsLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="@string/btn_licenses"
-                android:visibility="gone" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:text="@string/not_automated_title"
+                android:duplicateParentState="true"
+                android:text="@string/tab_components"
+                android:textColor="@color/nav_text"
                 android:textSize="15sp"
                 android:textStyle="bold" />
 
             <TextView
-                android:layout_width="match_parent"
+                android:id="@+id/componentsBadge"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="@string/not_automated_body"
-                android:textSize="12sp" />
+                android:layout_marginStart="8dp"
+                android:background="@drawable/badge_bg"
+                android:minWidth="22dp"
+                android:paddingStart="7dp"
+                android:paddingEnd="7dp"
+                android:gravity="center"
+                android:textColor="@color/dxr_on_accent"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
         </LinearLayout>
-    </ScrollView>
-
-    <Button
-        android:id="@+id/installBtn"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_margin="16dp"
-        android:text="@string/btn_install" />
+    </LinearLayout>
 </LinearLayout>

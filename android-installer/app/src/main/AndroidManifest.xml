@@ -19,7 +19,10 @@
          device-service is present AS A SYSTEM APP is how this installer decides it is
          on a 3D tablet at all. Without the entry it would read "absent" on every
          tablet, hide the service rows, and leave a factory core in place — the state
-         in which DisplayXR runs but 3D does not work. -->
+         in which DisplayXR runs but 3D does not work.
+
+         The runtime entry also makes its read-only status provider
+         (content://com.displayxr.runtime.status, Home's facts) resolvable on API 30+. -->
     <queries>
         <package android:name="com.leialoft.display.config" />
         <package android:name="com.leia.headtrackingservice" />
