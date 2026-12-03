@@ -7,11 +7,12 @@ You need only the tablet and Wi-Fi — no computer.
 2. Open the downloaded file (the browser's download notification, or *Files → Downloads*). Android
    asks to **allow installs from this source** — allow it for the browser / file manager, go back,
    tap **Install**.
-3. Open **DXR Installer** (called *DisplayXR Installer* in older versions). Tap **Allow this app to install apps**, switch it on, go back.
-4. Tick **Also install DXR Browser** if you want it (large download, ~330 MB), and **DXR Avatar** /
-   **DXR EarthView** if you want those optional demos. A box starts ticked when that app is already
-   on the tablet, so it keeps being updated; your choice is remembered.
-5. Tap **INSTALL / UPDATE**. It first updates the tablet's **display services** — they appear as
+3. Open **DXR Dashboard** (called *DXR Installer* / *DisplayXR Installer* in older versions). On **Home**, tap **Allow this app to install apps**, switch it on, go back.
+4. Open the **Components** tab. **DXR Browser** (large download, ~330 MB), **DXR Avatar** and
+   **DXR EarthView** are optional: tap **Install** on one, or tick its **Include in Update all**. The
+   box starts ticked when that app is already on the tablet, so it keeps being updated; your choice is
+   remembered.
+5. Tap **Install and update** (or **Update all** once everything is installed). It first updates the tablet's **display services** — they appear as
    *"an update to this built-in application"*, which is expected — then installs the DisplayXR
    runtime and apps.
 6. Android confirms **each** package: tap **Install** on every prompt (about 9). If Android shows an
@@ -20,7 +21,7 @@ You need only the tablet and Wi-Fi — no computer.
 8. **REBOOT the tablet** when the red card says so (hold power → *Restart*). Not optional: without it
    the screen can stay flat 2D while every app reports 3D.
 9. After the reboot, **unlock** the tablet. If a **USB mode** chooser pops up (Nubia Pad 3D), dismiss it.
-10. Open **DXR Installer** again → *Display over other apps* → **Open the setting** → switch it
+10. Open **DXR Dashboard** again → **Home** → *Display over other apps* → **Open the setting** → switch it
     **on** for DisplayXR. Without it, see-through apps show a black background.
 
 If a red **"Display services update needed"** card appears, the installer could not download the

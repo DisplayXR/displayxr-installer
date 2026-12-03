@@ -1,14 +1,51 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">DXR Installer</string>
+    <string name="app_name">DXR Dashboard</string>
 
-    <string name="subtitle">Installs the pinned DisplayXR stack on this tablet — on a 3D tablet
-        (Lume Pad 2, Nubia Pad 3D, Lume Phone) it first updates the display services DisplayXR
-        needs — and performs the post-install steps that an APK install does not do. Reboot when it
-        says so.</string>
+    <!-- Bottom navigation (P1: Home and Components). -->
+    <string name="tab_home">Home</string>
+    <string name="tab_components">Components</string>
 
-    <string name="opt_in_browser">Also install DXR Browser (large download, ~326 MB)</string>
-    <string name="opt_in_demo">Also install %1$s (optional demo)</string>
+    <!-- Home -->
+    <string name="verdict_working">3D is working</string>
+    <string name="verdict_off">3D is off</string>
+    <string name="verdict_restart">Restart needed</string>
+    <string name="verdict_unknown">Not known yet</string>
+    <string name="display_card_title">Built-in display</string>
+    <string name="fact_recognised">3D display recognised</string>
+    <string name="fact_3d_on">3D on</string>
+    <string name="fact_sees_you">Sees you</string>
+    <string name="fact_yes">Yes</string>
+    <string name="fact_no">No</string>
+    <string name="fact_unknown">Not known yet</string>
+    <string name="fact_after_restart">After restart</string>
+    <string name="hint_runtime_not_installed">DisplayXR is not installed on this device yet. Install it from Components.</string>
+    <string name="hint_open_runtime_once">Open DisplayXR once, then tap Check my setup.</string>
+    <string name="hint_refused">This DisplayXR runtime does not share its status with this build of the dashboard.</string>
+    <string name="hint_unreadable">DisplayXR did not answer (%1$s). Tap Check my setup to ask again.</string>
+    <string name="hint_update_runtime">This DisplayXR runtime is too old to report whether 3D is on. Update it from Components.</string>
+    <string name="hint_open_a_3d_app">Open a 3D app to check.</string>
+    <string name="attention_title">Needs attention</string>
+    <string name="attention_none">Nothing needs your attention.</string>
+    <string name="btn_check_setup">Check my setup</string>
+    <string name="subtitle_services">%1$s · display services %2$s</string>
+    <string name="subtitle_no_services">%1$s</string>
+
+    <!-- Components -->
+    <string name="group_displayxr">DisplayXR</string>
+    <string name="group_apps">Apps</string>
+    <string name="filter_all">All</string>
+    <string name="filter_installed">Installed</string>
+    <string name="filter_updates">Updates (%1$d)</string>
+    <string name="btn_update_all">Update all (%1$d)</string>
+    <string name="btn_install_update_all">Install and update (%1$d)</string>
+    <string name="btn_update">Update</string>
+    <string name="btn_install_one">Install</string>
+    <string name="btn_open">Open</string>
+    <string name="leia_plugin_name">Leia display plug-in</string>
+    <string name="part_of_runtime">Part of the runtime</string>
+    <string name="opt_in_keep">Include in Update all</string>
+    <string name="browser_size_note">Large download (about 330 MB).</string>
 
     <string name="btn_install">Install / update</string>
     <string name="btn_retry">Retry</string>

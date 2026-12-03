@@ -1,8 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The desktop DisplayXR Dashboard's dark-navy tokens. Dark always: there is no light variant. -->
 <resources>
-    <color name="dxr_accent">#2F6FED</color>
-    <color name="dxr_ok">#1E8E3E</color>
-    <color name="dxr_warn">#B06000</color>
-    <color name="dxr_error">#C5221F</color>
-    <color name="dxr_muted">#80808080</color>
+    <color name="dxr_bg_top">#0B1220</color>
+    <color name="dxr_bg_bottom">#192740</color>
+    <color name="dxr_panel">#14203A</color>
+    <color name="dxr_raised">#192743</color>
+    <color name="dxr_fg">#F4F7FC</color>
+    <color name="dxr_muted">#9AA8C2</color>
+    <color name="dxr_accent">#4C9AFF</color>
+    <color name="dxr_ok">#4CC38A</color>
+    <color name="dxr_info">#8FB4EE</color>
+    <color name="dxr_warn">#F5B53D</color>
+    <color name="dxr_error">#F2684A</color>
+    <color name="dxr_line">#26334C</color>
+    <color name="dxr_nav">#101A2E</color>
+    <color name="dxr_on_accent">#0B1220</color>
 </resources>
