@@ -49,9 +49,37 @@ object GitHubReleases {
         throw InstallerFailure.NoAndroidAsset(tag, component.repo)
     }
 
-    /** Read versions.json — the same mirrored pin matrix every other install path uses. */
-    fun readPins(): Map<String, String> {
-        val body = Net.getText(Catalog.PINS_URL)
+    /**
+     * Read versions.json as the newest PUBLISHED bundle release shipped it (see
+     * [Catalog.PINS_RELEASE_API]). GitHub's `releases/latest` never returns a draft or a
+     * pre-release, so the `android-bundle-latest` pre-release is never picked.
+     */
+    fun readPins(): Pins {
+        val tag = latestBundleTag(
+            Net.getText(Catalog.PINS_RELEASE_API, accept = "application/vnd.github+json"))
+        return Pins(tag, parsePins(Net.getText(Catalog.pinsUrlForTag(tag))))
+    }
+
+    /** The pin matrix and the published bundle release it was read from. */
+    data class Pins(val bundleTag: String, val pins: Map<String, String>)
+
+    /** The `tag_name` of a `releases/latest` response, if it is a bundle tag (`vX.Y.Z`). */
+    fun latestBundleTag(releaseJson: String): String {
+        val tag = try {
+            JSONObject(releaseJson).optString("tag_name")
+        } catch (e: JSONException) {
+            throw InstallerFailure.Malformed("the latest bundle release", e.message ?: "unparseable")
+        }
+        return try {
+            Catalog.pinsUrlForTag(tag)
+            tag
+        } catch (e: IllegalArgumentException) {
+            throw InstallerFailure.Malformed("the latest bundle release", "its tag '$tag' is not vX.Y.Z")
+        }
+    }
+
+    /** versions.json -> its string pins. */
+    fun parsePins(body: String): Map<String, String> {
         val json = try {
             JSONObject(body)
         } catch (e: JSONException) {

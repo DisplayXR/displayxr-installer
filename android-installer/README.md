@@ -159,10 +159,21 @@ and `publish-bundle.yml` each check that from the file (no `assets/cnsdk/`, no n
 
 ## Why it downloads instead of embedding
 
-It reads `versions.json` from `DisplayXR/displayxr-installer@main` — the same mirrored pin matrix
-every other install path uses — and fetches each pinned asset from its GitHub release. ~7.5 MB
-instead of ~75 MB, and, more importantly, it **cannot ship a stale matched pair**: the pins it
-installs are the pins that are published at the moment it runs.
+It reads `versions.json` **as the newest published bundle release shipped it**: GitHub's
+`releases/latest` names the bundle tag (`vX.Y.Z`; never a draft or a pre-release such as
+`android-bundle-latest`), and the file is read at that tag, i.e. at the bundle's release-marker
+commit. It then fetches each pinned asset from its GitHub release. ~7.5 MB instead of ~75 MB,
+and, more importantly, it **cannot ship a stale matched pair**: it installs exactly the set a
+bundle was released with, the same one the desktop bundles carry.
+
+Until 0.4.4 it read `displayxr-installer@main`. That was wrong in the other direction: every
+component release bumps `main` within seconds, before any bundle containing it has been cut, so
+a tablet could install pins no bundle had ever been released, or tested, with.
+
+**Version gate (CI).** A PR that changes what goes into the APK (the app module except its JVM
+tests, the Gradle build, the wrapper) must raise both `installerVersionCode` and
+`installerVersionName` in `gradle.properties`, or `build-android-installer.yml` fails. Android
+updates an installed app only to a higher versionCode, so an unbumped change reaches nobody.
 
 Asset resolution is the same mapping as `displayxr-runtime/scripts/install-android-bundle.sh`
 (`--links`): pin field → repo → release asset, resolved by reading the release rather than
