@@ -133,7 +133,7 @@ jobs:
           changed=$(git diff --name-only "$BASE" HEAD -- \
                      android-installer/app android-installer/build.gradle.kts \
                      android-installer/settings.gradle.kts android-installer/gradle \
-                     android-installer/gradle.properties android-installer/gradlew \\
+                     android-installer/gradle.properties android-installer/gradlew \
                      ':(exclude)android-installer/app/src/test')
           if [ -z "$changed" ]; then echo "No change to what the APK contains."; exit 0; fi
           prop() { sed -n "s/^${1}=//p" | tr -d '[:space:]'; }
