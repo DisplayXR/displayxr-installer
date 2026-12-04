@@ -11,6 +11,8 @@ import org.junit.Test
  */
 class HomeStatusTest {
 
+    private object ABSENT
+
     private fun session(
         pkg: String,
         display3d: Any? = true,
@@ -18,6 +20,7 @@ class HomeStatusTest {
         visible: Any? = true,
         age: Long = 1000,
         mode: Int = 1,
+        focused: Any? = ABSENT,
     ): String {
         fun v(x: Any?) = when (x) {
             null -> "null"
@@ -25,7 +28,8 @@ class HomeStatusTest {
             else -> x.toString()
         }
         return """{"package":"$pkg","pid":9043,"deployment":"in_process","mode_index":$mode,""" +
-            """"display_3d":${v(display3d)},"tracking":${v(tracking)},"visible":${v(visible)},"age_ms":$age}"""
+            """"display_3d":${v(display3d)},"tracking":${v(tracking)},"visible":${v(visible)},"age_ms":$age""" +
+            (if (focused === ABSENT) "" else ""","focused":${v(focused)}""") + "}"
     }
 
     private fun status(sessions: String?, extra: String = ""): String = buildString {
@@ -194,5 +198,33 @@ class HomeStatusTest {
         val f = facts(json)
         assertEquals(Verdict.WORKING, f.verdict)
         assertTrue(f.recognised == Fact.YES && f.threeDOn == Fact.YES && f.seesYou == Fact.YES)
+    }
+
+    @Test
+    fun `focused session wins over a more recent visible one`() {
+        val f = facts(status("[${session("front", display3d = false, mode = 0, age = 5000, focused = true)}," +
+            "${session("back", age = 10, focused = false)}]"))
+        assertEquals(Fact.NO, f.threeDOn)
+        assertEquals(Verdict.OFF, f.verdict)
+    }
+
+    @Test
+    fun `focused 3D session is the one Home describes`() {
+        val f = facts(status("[${session("front", tracking = false, age = 5000, focused = true)}," +
+            "${session("back", display3d = false, mode = 0, age = 10, focused = false)}]"))
+        assertEquals(Fact.YES, f.threeDOn)
+        assertEquals(Fact.NO, f.seesYou)
+    }
+
+    @Test
+    fun `no focused session - dashboard in front - falls back to visible heuristic`() {
+        val f = facts(status("[${session("a.b", age = 10, focused = false)}]"))
+        assertEquals(Fact.YES, f.threeDOn)
+    }
+
+    @Test
+    fun `focused session with unknown mode is not known yet, never off`() {
+        val f = facts(status("[${session("a.b", display3d = null, focused = true)}]"))
+        assertEquals(Fact.UNKNOWN, f.threeDOn)
     }
 }
