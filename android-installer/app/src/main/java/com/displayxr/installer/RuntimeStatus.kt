@@ -145,9 +145,14 @@ object HomeStatus {
      * `focused: true` (runtime #2947). Null when no entry carries the key (older runtime)
      * or no session is focused (for example, this dashboard is in front); Home then falls
      * back to [pickSession]'s visible-session heuristic.
+     *
+     * Several sessions can carry `focused: true` at once (a runtime that marks every visible
+     * session focused, for one). The pick must not then depend on the array's order: the
+     * most recently reported one (smallest `age_ms`) wins, the same tiebreak as the
+     * visible-session fallback.
      */
     fun focusedSession(sessions: List<SessionEntry>): SessionEntry? =
-        sessions.firstOrNull { it.focused == true }
+        sessions.filter { it.focused == true }.minByOrNull { it.ageMs ?: Long.MAX_VALUE }
 
     /**
      * The session Home describes: visible and with the panel in 3D for it.
@@ -174,6 +179,22 @@ object HomeStatus {
      * @param displayServicesPresent this is a 3D tablet whose OEM image ships the display
      *   services ([DisplayServices.isTargetDevice]) — the fallback for "recognised".
      */
+    /**
+     * Whether Home offers "Open the runtime once": only while the runtime is installed but has
+     * never been opened (the same signal as [StatusHint.OPEN_RUNTIME_ONCE]), or while a run is
+     * waiting for an unlock to open it. Re-read on every refresh and resume, so the button goes
+     * away once the runtime has been opened, whoever opened it.
+     */
+    fun showOpenRuntimeButton(probe: StatusProbe, awaitingUnlock: Boolean): Boolean =
+        awaitingUnlock || probe == StatusProbe.NeverOpened
+
+    /**
+     * Whether the "Display over other apps" card belongs under Needs attention. Granted is the
+     * only answer that clears it; "not allowed" and "cannot be read" both leave the owner
+     * something to check.
+     */
+    fun overlayNeedsAttention(granted: Boolean?): Boolean = granted != true
+
     fun facts(probe: StatusProbe, rebootPending: Boolean, displayServicesPresent: Boolean): HomeFacts {
         val status = (probe as? StatusProbe.Ok)?.status
         val sessions = status?.sessions

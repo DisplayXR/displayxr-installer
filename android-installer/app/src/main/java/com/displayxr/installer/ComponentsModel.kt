@@ -66,6 +66,39 @@ object ComponentsModel {
         Filter.UPDATES -> row.status in PLANNED_STATUSES
     }
 
+    /**
+     * Whether Home lists this row under "Needs attention": something the owner has to act on.
+     * [RowStatus.NEWER_INSTALLED] is NOT one: a build newer than the pin is a fact about the
+     * tablet (Android does not downgrade, so it is simply kept), shown on the row itself.
+     */
+    fun needsAttention(row: RowState): Boolean = row.status in ATTENTION_STATUSES
+
+    /** Counted by the planned summary's "N need attention": the subset known before a run. */
+    fun needsAttentionBeforeRun(row: RowState): Boolean = row.status in PRE_RUN_ATTENTION_STATUSES
+
+    /**
+     * The browser's "Large download" note: shown whenever acting on the row would download the
+     * browser — not installed, or installed below its pin — whatever the row's status says
+     * (including Refused), and never while it is being worked on or once it is current.
+     */
+    fun showsBrowserSizeNote(row: RowState): Boolean {
+        if (row.component.id != "browser") return false
+        if (row.status in NO_DOWNLOAD_STATUSES) return false
+        if (row.installed is Installed.Absent) return true
+        val pin = row.pin ?: return false
+        return plannedStatus(row.installed, pin) in PLANNED_STATUSES
+    }
+
+    private val PRE_RUN_ATTENTION_STATUSES = setOf(RowStatus.MISSING, RowStatus.UNRESOLVED, RowStatus.BLOCKED)
+
+    private val ATTENTION_STATUSES = PRE_RUN_ATTENTION_STATUSES + setOf(RowStatus.FAILED, RowStatus.CONFIRM_STALLED)
+
+    /** Being worked on, done, not yet known, or with nothing to download. */
+    private val NO_DOWNLOAD_STATUSES = setOf(
+        RowStatus.DOWNLOADING, RowStatus.INSTALLING, RowStatus.CONFIRM_STALLED, RowStatus.DONE,
+        RowStatus.PENDING, RowStatus.RESOLVING, RowStatus.NOT_PINNED, RowStatus.MISSING,
+    )
+
     /** "installed → available", never a bare number that invites a false comparison. */
     fun versionLine(row: RowState): String {
         val available = row.pin?.let(Versions::strip)

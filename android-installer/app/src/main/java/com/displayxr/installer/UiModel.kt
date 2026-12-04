@@ -175,3 +175,57 @@ val PLANNED_STATUSES = setOf(
     RowStatus.UPDATE,
     RowStatus.UPDATE_UNVERIFIABLE,
 )
+
+/**
+ * The browser row's status under the pair gate.
+ *
+ * The gate exists to stop the Dashboard INSTALLING a browser against a runtime that is not
+ * its pinned pair. So it applies only when the browser itself is planned: a browser that is
+ * already at (or past) its pin keeps that status whatever the runtime is, because nothing is
+ * going to be installed. Found on the NP02J: an up-to-date browser read "Refused" because
+ * the tablet's runtime was newer than the pinned one.
+ *
+ * @param refusal [InstallerViewModel]'s reason the pair does not match, or null when it does.
+ * @param runtimePlanned the runtime leg of this run will install the pinned runtime first, so
+ *   the gate is deferred to that point instead of refused now.
+ */
+fun browserGateStatus(installed: Installed, pin: String, refusal: String?, runtimePlanned: Boolean): RowStatus {
+    val planned = plannedStatus(installed, pin)
+    return when {
+        planned !in PLANNED_STATUSES -> planned
+        refusal == null || runtimePlanned -> planned
+        else -> RowStatus.BLOCKED
+    }
+}
+
+/** How a run ends: what the summary claims, and whether the runtime is opened once. */
+object RunEnd {
+
+    /**
+     * The launch-once step clears FLAG_STOPPED on a FRESHLY installed runtime (strings:
+     * footer_launch_once). It runs when, and only when, the runtime itself was installed or
+     * updated in this run; an app update does not touch the runtime's state.
+     */
+    fun opensRuntime(runtimeInstalledNow: Boolean): Boolean = runtimeInstalledNow
+
+    fun summary(
+        installedCount: Int,
+        failedCount: Int,
+        servicesWarning: Boolean,
+        runtimePresent: Boolean,
+        runtimeInstalledNow: Boolean,
+        rebootRequired: Boolean,
+    ): String = buildString {
+        append("$installedCount installed")
+        if (failedCount > 0) append(", $failedCount not installed — see the rows above")
+        append(".")
+        if (servicesWarning) {
+            append(" NOT READY: 3D will not work correctly until the display services are updated (red card above).")
+        }
+        when {
+            !runtimePresent -> append(" No runtime is installed.")
+            opensRuntime(runtimeInstalledNow) -> append(" Opening the runtime once…")
+        }
+        if (rebootRequired) append(" Then REBOOT the tablet — the display services changed.")
+    }
+}
