@@ -154,6 +154,16 @@ app makes them opt-in boxes. `check_bundle_coverage.ps1` (`$CatalogOnWindows`) h
 wiring. The sections, their detection and the uninstaller entries stay, so existing installs keep
 updating and are still removed.
 
+**DXR Model Builder is a third download-on-tick row (David, 2026-12-04): Windows only, unticked.**
+`SecModelBuilder` ("DXR Model Builder (research preview)", in the *Conversion providers* group)
+uses the same `CatalogDemoSection` with catalog id `open-conversion-model-builder`. That item is
+`research: true`, so `dxr-get` never installs it by default or by detection, only when named —
+which the ticked row does. Pin `model_builder` (tags `model-builder-vX.Y.Z`; `build-bundle.bat`
+strips the prefix into `MODELBUILDER_VER`). Detection: ARP key `DisplayXRModelBuilder`, version from
+`HKLM\Software\DisplayXR\ModelBuilders\open-model-builder\Version` (dxr-get's marker; an ARP key
+without it is an unfinished install and is repaired). No macOS build (`$NotOnMacOS` in the coverage
+check); the Linux tarball does not carry it.
+
 ## Conventions inherited from `displayxr-runtime`
 
 - **Commit messages:** `<type>(#NN): <subject>`. Types: `feat`, `fix`, `chore`, `docs`, `refactor`. Always reference the runtime-repo issue number.

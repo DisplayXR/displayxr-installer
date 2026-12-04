@@ -33,6 +33,7 @@ Version 1 of the bundle ships unsigned. SmartScreen / Gatekeeper show a one-time
 | Open Conversion provider (open-model 2D→3D) | — (no macOS build today) | ✅ | ⏳ ships a per-user tarball, not a `.deb` |
 | Demos: DXR Splat Viewer, DXR Model Viewer, DXR Media Player | ✅ | ✅ | ✅ |
 | Optional demos: DXR Avatar, DXR EarthView — offered **unticked** (ticked when already installed, so an install keeps updating) | ✅ embedded, unticked | ✅ **downloaded when ticked** (not embedded) | — not in the tarball; the README says where to get the `.deb`s |
+| DXR Model Builder (research preview, non-commercial) — offered **unticked**, same rules as the optional demos | — (no macOS build) | ✅ **downloaded when ticked** (not embedded) | — not in the tarball |
 
 macOS users get a runtime-only install today; additional components join the bundle as they publish `.pkg` artifacts.
 
@@ -52,6 +53,13 @@ On **macOS** productbuild cannot download, so both stay embedded but start untic
 installed. The **Linux** tarball leaves them out (`setup-displayxr --with-demos` still installs all
 five). The **Android** installer app lists them as opt-in boxes like the browser; the adb tablet
 bundle still carries them.
+
+**DXR Model Builder (research preview)** is a third Windows row of the same kind, in the
+*Conversion providers* group: unticked, downloaded when ticked with
+`dxr-get install open-conversion-model-builder`. It is a research item in the catalog, so nothing
+installs it unless it is named — ticking the row names it. It builds research-only (non-commercial)
+2D→3D models on the PC from their official files when asked, and builds nothing by itself. There is
+no macOS build, and the Linux tarball does not carry it.
 
 ### Leia conversion: chained with the plug-in that stops carrying it
 

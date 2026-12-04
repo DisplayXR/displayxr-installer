@@ -28,9 +28,10 @@
 ;   GAUSS_EXE        filename of staged gaussian splat demo installer
 ;   MODELVIEWER_EXE  filename of staged 3D model viewer demo installer
 ;   MEDIAPLAYER_EXE  filename of staged stereo media player demo installer
-;   (DXR Avatar and DXR EarthView are NOT staged: they are optional, unticked,
-;   and downloaded through the runtime's dxr-get when ticked - CatalogInstall.
-;   Only their pinned versions, AVATAR_VER / EARTHVIEW_VER, are passed.)
+;   (DXR Avatar, DXR EarthView and DXR Model Builder are NOT staged: they are
+;   optional, unticked, and downloaded through the runtime's dxr-get when
+;   ticked - CatalogInstall. Only their pinned versions, AVATAR_VER /
+;   EARTHVIEW_VER / MODELBUILDER_VER, are passed.)
 ;   BUNDLE_STAGE     absolute path to dir containing the staged .exe files + LICENSE
 ;   OUTPUT_DIR       absolute path for OutFile
 
@@ -67,6 +68,9 @@
 !ifdef EARTHVIEW_EXE
     !error "EARTHVIEW_EXE is defined: DXR EarthView is downloaded from the catalog when ticked, never embedded"
 !endif
+!ifdef MODELBUILDER_EXE
+    !error "MODELBUILDER_EXE is defined: DXR Model Builder is downloaded from the catalog when ticked, never embedded"
+!endif
 ; Bare (no leading 'v') target versions for the version-compare gate (#346),
 ; passed by build-bundle.bat alongside the *_EXE filenames.
 !ifndef RUNTIME_VER
@@ -98,6 +102,9 @@
 !endif
 !ifndef EARTHVIEW_VER
     !error "EARTHVIEW_VER not defined"
+!endif
+!ifndef MODELBUILDER_VER
+    !error "MODELBUILDER_VER not defined"
 !endif
 ;--------------------------------
 ; Leia conversion gate (compile time).
@@ -223,6 +230,7 @@ Var G_ModelViewerInstalled
 Var G_MediaPlayerInstalled
 Var G_AvatarInstalled
 Var G_EarthViewInstalled
+Var G_ModelBuilderInstalled
 
 ; Child-installer failures (install-order epic, runtime #1803 / installer #74).
 ; A failing child used to `Abort` its section, which also skipped
@@ -257,6 +265,7 @@ Var G_ModelViewerVer
 Var G_MediaPlayerVer
 Var G_AvatarVer
 Var G_EarthViewVer
+Var G_ModelBuilderVer
 
 ; Stable home for everything that must outlive the install. Under
 ; SetShellVarContext all (.onInit / un.onInit) $APPDATA is C:\ProgramData,
@@ -582,7 +591,9 @@ FunctionEnd
 ;--------------------------------
 ; CatalogInstall — install, update or repair a component this bundle does NOT
 ; embed: DXR Avatar and DXR EarthView (unticked by default since 2026-11-30,
-; so a bundle that does not install them does not carry them either).
+; so a bundle that does not install them does not carry them either), and
+; DXR Model Builder (a research item: the catalog never installs it unless it
+; is named, which ticking its row does).
 ;
 ; The bundle has no downloader of its own and must not grow one. It runs the
 ; dxr-get.exe the runtime child just installed (or that was already there):
@@ -750,24 +761,28 @@ Function LeiaSRViaCatalog
 FunctionEnd
 
 ;--------------------------------
-; CatalogDemoSection — the body of an optional demo that is downloaded, not
-; embedded. Same diff-and-act template as every other section:
+; CatalogDemoSection — the body of an optional component that is downloaded,
+; not embedded (the two optional demos and the model builder). Same
+; diff-and-act template as every other section:
 ;   ticked + not installed            -> dxr-get install
 ;   ticked + installed, older than    -> dxr-get install (brings it to the
 ;     the bundle's pin                   catalog version; never downgrades)
 ;   ticked + installed, current       -> nothing, and no network call
-;   ticked + marker but files missing -> repair: drop its Version value first,
-;     or damaged (DetectComponent)       so dxr-get's skip-if-current, which
-;                                        reads that value, does not answer
-;                                        "nothing to do" over missing files
+;   ticked + marker but files missing -> repair: drop its Version value first
+;     or damaged (DetectComponent)       (MarkerKey, the catalog item's
+;                                        registry_version), so dxr-get's
+;                                        skip-if-current, which reads that
+;                                        value, does not answer "nothing to
+;                                        do" over missing files
 ;   unticked + installed              -> its own uninstaller (as before)
 ; An installed demo comes up ticked (.onInit), so a user who already has one
 ; keeps getting updates unless they untick it.
 ;
-; Args: SecIdx (${SecXxx}, the section's own index)  Human  CatId  ArpKey  DemoKey (under Software\DisplayXR\Demos)
-;       InstalledVar  VerVar  PinVer
+; Args: SecIdx (${SecXxx}, the section's own index)  Human  CatId  ArpKey
+;       MarkerKey (HKLM subkey holding the Version value dxr-get reads, e.g.
+;       Software\DisplayXR\Demos\Avatar)  InstalledVar  VerVar  PinVer
 ;--------------------------------
-!macro CatalogDemoSection SecIdx Human CatId ArpKey DemoKey InstalledVar VerVar PinVer
+!macro CatalogDemoSection SecIdx Human CatId ArpKey MarkerKey InstalledVar VerVar PinVer
     !insertmacro SkipIfRuntimeFailed "${Human}"
     ${If} ${SectionIsSelected} ${SecIdx}
         StrCpy $G_ChildHuman "${Human}"
@@ -784,7 +799,7 @@ FunctionEnd
             ReadRegStr $1 HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${ArpKey}" "UninstallString"
             ${If} $1 != ""
                 DetailPrint "${Human}: registry entry present, files missing or damaged - reinstalling."
-                DeleteRegValue HKLM "Software\DisplayXR\Demos\${DemoKey}" "Version"
+                DeleteRegValue HKLM "${MarkerKey}" "Version"
             ${EndIf}
             Call CatalogInstall
         ${EndIf}
@@ -1399,6 +1414,20 @@ SectionGroup /e "Conversion providers" SecGrpConversion
             ${EndIf}
         ${EndIf}
     SectionEnd
+
+    ; DXR Model Builder (displayxr-conversion-open, tag line model-builder-v*):
+    ; a RESEARCH item (catalog id open-conversion-model-builder, research:
+    ; true). It builds research-only (non-commercial) conversion models on this
+    ; PC from their official files when the user asks (displayxr-cli conv
+    ; models fetch); it builds nothing by itself. UNTICKED on a fresh install
+    ; (/o) and not embedded: ticking it names the item to dxr-get, which is the
+    ; only way the catalog installs a research item. Pre-ticked in .onInit when
+    ; already installed, so an existing install keeps being updated.
+    Section /o "DXR Model Builder (research preview)" SecModelBuilder
+        !insertmacro CatalogDemoSection ${SecModelBuilder} "DXR Model Builder" "open-conversion-model-builder" \
+            "DisplayXRModelBuilder" "Software\DisplayXR\ModelBuilders\open-model-builder" \
+            $G_ModelBuilderInstalled $G_ModelBuilderVer "${MODELBUILDER_VER}"
+    SectionEnd
 SectionGroupEnd
 
 SectionGroup /e "Demos & samples" SecGrpDemos
@@ -1494,12 +1523,12 @@ SectionGroup /e "Demos & samples" SecGrpDemos
     ; DisplayXR Catalog (CatalogInstall). Pre-ticked in .onInit when already
     ; installed, so an existing install keeps being updated.
     Section /o "DXR Avatar" SecAvatar
-        !insertmacro CatalogDemoSection ${SecAvatar} "DXR Avatar" "avatar" "DisplayXRAvatar" "Avatar" \
+        !insertmacro CatalogDemoSection ${SecAvatar} "DXR Avatar" "avatar" "DisplayXRAvatar" "Software\DisplayXR\Demos\Avatar" \
             $G_AvatarInstalled $G_AvatarVer "${AVATAR_VER}"
     SectionEnd
 
     Section /o "DXR EarthView" SecEarthView
-        !insertmacro CatalogDemoSection ${SecEarthView} "DXR EarthView" "earthview" "DisplayXREarthView" "EarthView" \
+        !insertmacro CatalogDemoSection ${SecEarthView} "DXR EarthView" "earthview" "DisplayXREarthView" "Software\DisplayXR\Demos\EarthView" \
             $G_EarthViewInstalled $G_EarthViewVer "${EARTHVIEW_VER}"
     SectionEnd
 SectionGroupEnd
@@ -1672,6 +1701,7 @@ Function .onInit
     StrCpy $G_MediaPlayerInstalled 0
     StrCpy $G_AvatarInstalled  0
     StrCpy $G_EarthViewInstalled 0
+    StrCpy $G_ModelBuilderInstalled 0
     StrCpy $G_ChildFailures    ""
     StrCpy $G_RuntimeFailed    0
     StrCpy $G_RepairList       ""
@@ -1686,6 +1716,7 @@ Function .onInit
     StrCpy $G_MediaPlayerVer   ""
     StrCpy $G_AvatarVer        ""
     StrCpy $G_EarthViewVer     ""
+    StrCpy $G_ModelBuilderVer  ""
     StrCpy $G_CatOffline       0
 
     ; ProbeContent's scanner: one run over every ScanContent=1 component
@@ -1701,6 +1732,7 @@ Function .onInit
     !insertmacro ProbeAdd "DisplayXREarthView"
     !insertmacro ProbeAdd "DisplayXRLeiaSR"
     !insertmacro ProbeAdd "DisplayXROpenConversion"
+    !insertmacro ProbeAdd "DisplayXRModelBuilder"
 !ifdef LEIACONV_EXE
     !insertmacro ProbeAdd "DisplayXRLeiaConversion"
 !endif
@@ -1776,6 +1808,28 @@ Function .onInit
         !insertmacro SelectSection ${SecOpenConv}
     ${EndIf}
 
+    ; Model builder — UNCHECKED by default (Section /o; downloaded when ticked).
+    ; Pre-checked when already installed, so it keeps being updated. Its
+    ; installed marker for dxr-get is the ModelBuilders row's Version value,
+    ; which its installer drops first and writes back after its files, just
+    ; before the ARP values: an ARP key without that value is an install that
+    ; did not finish, so it is repaired rather than called current.
+    !insertmacro DetectComponent "DisplayXRModelBuilder" $G_ModelBuilderInstalled $G_ModelBuilderVer "DXR Model Builder" 1
+    ${If} $0 != ""
+        !insertmacro SelectSection ${SecModelBuilder}
+    ${EndIf}
+    ${If} $G_ModelBuilderInstalled == 1
+        ReadRegStr $1 HKLM "Software\DisplayXR\ModelBuilders\open-model-builder" "Version"
+        ${If} $1 != ""
+            StrCpy $G_ModelBuilderVer $1
+        ${Else}
+            StrCpy $G_ModelBuilderInstalled 0
+            StrCpy $G_ModelBuilderVer ""
+            StrCpy $1 "DXR Model Builder (unfinished install)"
+            StrCpy $G_RepairList "$G_RepairList$1, "
+        ${EndIf}
+    ${EndIf}
+
 !ifdef LEIACONV_EXE
     ; Leia conversion - default-checked with the plug-in it belongs to (every
     ; section starts checked), pre-checked when already installed. Like the
@@ -1831,6 +1885,7 @@ FunctionEnd
 LangString DESC_SecRuntime ${LANG_ENGLISH} "Core OpenXR runtime, service, and native compositors. Required by every other component."
 LangString DESC_SecShell   ${LANG_ENGLISH} "Spatial workspace + window manager for 3D apps. Multi-app layouts, chrome, file picker."
 LangString DESC_SecMcp     ${LANG_ENGLISH} "Claude / AI control adapter for DisplayXR. Required for the displayxr-mcp Tools experience."
+LangString DESC_SecModelBuilder ${LANG_ENGLISH} "Research preview, non-commercial use only. A tool that builds research-only 2D-to-3D models on this PC from their official files when you ask for one; it builds nothing by itself. Optional: downloaded from the DisplayXR Catalog when ticked (needs an internet connection)."
 LangString DESC_SecOpenConv ${LANG_ENGLISH} "Open-model 2D-to-3D conversion provider: depth from images and video on ONNX Runtime/DirectML, for displays without a vendor conversion module. Models download on first use."
 !ifdef LEIACONV_EXE
 LangString DESC_SecLeiaConv ${LANG_ENGLISH} "2D-to-3D conversion from the display maker. Needs the Leia conversion runtime, installed separately."
@@ -1851,6 +1906,7 @@ LangString DESC_SecEarthView ${LANG_ENGLISH} "Streaming 3D city viewer on Google
     !insertmacro MUI_DESCRIPTION_TEXT ${SecLeiaConv} $(DESC_SecLeiaConv)
 !endif
     !insertmacro MUI_DESCRIPTION_TEXT ${SecOpenConv} $(DESC_SecOpenConv)
+    !insertmacro MUI_DESCRIPTION_TEXT ${SecModelBuilder} $(DESC_SecModelBuilder)
     !insertmacro MUI_DESCRIPTION_TEXT ${SecGauss}   $(DESC_SecGauss)
     !insertmacro MUI_DESCRIPTION_TEXT ${SecModelViewer} $(DESC_SecModelViewer)
     !insertmacro MUI_DESCRIPTION_TEXT ${SecMediaPlayer} $(DESC_SecMediaPlayer)
@@ -1874,7 +1930,7 @@ LangString DESC_SecEarthView ${LANG_ENGLISH} "Streaming 3D city viewer on Google
 ; bundle must not rely on it to remove a plug-in.
 ;
 ; Walk each child's UninstallString in reverse install order
-; (EarthView → Avatar → MediaPlayer → ModelViewer → Gauss → Open Conversion → MCP → Leia conversion → Leia SR → Shell → Runtime). Runtime last so its
+; (EarthView → Avatar → MediaPlayer → ModelViewer → Gauss → Model Builder → Open Conversion → MCP → Leia conversion → Leia SR → Shell → Runtime). Runtime last so its
 ; DeleteRegKey /ifempty Software\DisplayXR cleanup catches any orphan
 ; subkeys (per PR DisplayXR/displayxr-runtime#291 fix #4). The chain
 ; gracefully skips any child whose ARP key is absent — covers
@@ -1924,6 +1980,15 @@ Section "Uninstall"
     ReadRegStr $ChildUninstall HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\DisplayXRGaussianSplat" "UninstallString"
     ${If} $ChildUninstall != ""
         DetailPrint "Uninstalling DXR Splat Viewer..."
+        !insertmacro ExecChild '$ChildUninstall /S'
+        DetailPrint "  exit code: $0"
+    ${EndIf}
+
+    ; -- Model Builder (research preview) --
+    ClearErrors
+    ReadRegStr $ChildUninstall HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\DisplayXRModelBuilder" "UninstallString"
+    ${If} $ChildUninstall != ""
+        DetailPrint "Uninstalling DXR Model Builder..."
         !insertmacro ExecChild '$ChildUninstall /S'
         DetailPrint "  exit code: $0"
     ${EndIf}
