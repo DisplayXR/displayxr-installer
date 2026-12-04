@@ -116,6 +116,48 @@ jobs:
         with:
           packages: ''
 
+      # P0: an installed app updates only to a higher versionCode, and the release APK's file
+      # name and the bundle's "is the installer current?" check both read versionName. So a PR
+      # that changes what goes INTO the APK must raise both, or the change reaches nobody (it
+      # happened: 0.4.3 sat on main while the published bundle still carried 0.4.2).
+      - name: A change to the app raises installerVersionCode and installerVersionName
+        if: github.event_name == 'pull_request'
+        working-directory: .
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin "$BASE"
+          # What is built into the APK: the app module (not its JVM tests), the Gradle build, the
+          # wrapper. README, scripts/ and the signing pin change nothing inside it.
+          changed=$(git diff --name-only "$BASE" HEAD -- \
+                     android-installer/app android-installer/build.gradle.kts \
+                     android-installer/settings.gradle.kts android-installer/gradle \
+                     android-installer/gradle.properties android-installer/gradlew \
+                     ':(exclude)android-installer/app/src/test')
+          if [ -z "$changed" ]; then echo "No change to what the APK contains."; exit 0; fi
+          prop() { sed -n "s/^${1}=//p" | tr -d '[:space:]'; }
+          old_name=$(git show "$BASE:android-installer/gradle.properties" | prop installerVersionName)
+          old_code=$(git show "$BASE:android-installer/gradle.properties" | prop installerVersionCode)
+          new_name=$(prop installerVersionName < android-installer/gradle.properties)
+          new_code=$(prop installerVersionCode < android-installer/gradle.properties)
+          echo "versionName $old_name -> $new_name, versionCode $old_code -> $new_code"
+          # Only a bump of the two properties themselves is not "a change to the app".
+          others=$(git diff "$BASE" HEAD -- android-installer/gradle.properties | grep -E '^[+-][^+-]' \
+                     | grep -vE '^[+-]installerVersion(Name|Code)=' || true)
+          if [ "$changed" = "android-installer/gradle.properties" ] && [ -z "$others" ]; then
+            echo "Only the version moved."; exit 0
+          fi
+          ok=1
+          [ "$new_code" -gt "$old_code" ] 2>/dev/null || { echo "::error::installerVersionCode must increase ($old_code -> $new_code): Android will not update an installed app to an equal or lower code"; ok=0; }
+          if [ "$new_name" = "$old_name" ] || [ "$(printf '%s\n%s\n' "$old_name" "$new_name" | sort -V | tail -1)" != "$new_name" ]; then
+            echo "::error::installerVersionName must increase ($old_name -> $new_name)"; ok=0
+          fi
+          if [ "$ok" = 0 ]; then
+            echo "Files that change the APK:"; echo "$changed"
+            exit 1
+          fi
+
       - name: Read the version out of gradle.properties
         id: ver
         run: |

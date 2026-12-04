@@ -60,9 +60,23 @@ object Catalog {
 
     const val RUNTIME_PACKAGE = "org.freedesktop.monado.openxr_runtime.out_of_process"
     const val PINS_REPO = "DisplayXR/displayxr-installer"
-    const val PINS_REF = "main"
-    const val PINS_URL =
-        "https://raw.githubusercontent.com/$PINS_REPO/$PINS_REF/versions.json"
+
+    /**
+     * The newest PUBLISHED bundle release. Its tag points at the bundle's release-marker
+     * commit, whose versions.json is the matched set that bundle shipped and was tested
+     * as. `main` is not: every component release bumps it within seconds, before any
+     * bundle containing that component has been cut, so reading `main` installed pins no
+     * bundle had ever been released with.
+     */
+    const val PINS_RELEASE_API = "https://api.github.com/repos/$PINS_REPO/releases/latest"
+
+    private val BUNDLE_TAG = Regex("^v[0-9]+\\.[0-9]+\\.[0-9]+$")
+
+    /** versions.json at a published bundle tag; refuses anything that is not `vX.Y.Z`. */
+    fun pinsUrlForTag(tag: String): String {
+        require(BUNDLE_TAG.matches(tag)) { "not a bundle release tag: '$tag'" }
+        return "https://raw.githubusercontent.com/$PINS_REPO/$tag/versions.json"
+    }
 
     private const val RUNTIME_REPO = "DisplayXR/displayxr-runtime"
 

@@ -71,7 +71,7 @@ class InstallerViewModel(app: Application) : AndroidViewModel(app) {
         }
 
         viewModelScope.launch(Dispatchers.IO) {
-            val pins = try {
+            val read = try {
                 GitHubReleases.readPins()
             } catch (e: InstallerFailure) {
                 // Without the pin matrix there is nothing to show and nothing to
@@ -87,6 +87,7 @@ class InstallerViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 return@launch
             }
+            val pins = read.pins
 
             val sPin = pins["cnsdk_services"]?.takeIf { it.isNotBlank() }
             servicesPin = sPin
@@ -110,7 +111,7 @@ class InstallerViewModel(app: Application) : AndroidViewModel(app) {
                 it.copy(
                     serviceLicenses = manifest?.licenses.orEmpty(),
                     pinSource = buildString {
-                        append("pins: ${Catalog.PINS_REPO}@${Catalog.PINS_REF}   runtime ${pins["runtime"]}")
+                        append("pins: bundle ${read.bundleTag} (${Catalog.PINS_REPO})   runtime ${pins["runtime"]}")
                         if (targetDevice) {
                             append("\ndisplay services: CNSDK ${sPin ?: "(not pinned)"}")
                             manifest?.let { m -> append(" (${m.build}) from ${DisplayServices.HOST}") }
