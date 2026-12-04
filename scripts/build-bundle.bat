@@ -118,6 +118,9 @@ set "COMPONENT_EXE_mediaplayer_demo=DisplayXRMediaPlayerSetup-*.exe"
 :: offers them unticked and fetches them through the runtime's dxr-get when
 :: ticked (CatalogInstall in the .nsi; catalog items `avatar`, `earthview`).
 :: Only their pins are read below, for the "already installed - update?" gate.
+:: model_builder (DXR Model Builder, a research item: catalog id
+:: `open-conversion-model-builder`) is wired the same way: unticked, fetched by
+:: dxr-get only when ticked. Its tags are model-builder-vX.Y.Z.
 :: scripts\check_bundle_coverage.ps1 checks this wiring ($CatalogOnWindows).
 
 :: --- Read pins from versions.json ---
@@ -136,6 +139,7 @@ call :read_pin modelviewer_demo MODELVIEWER_TAG
 call :read_pin mediaplayer_demo MEDIAPLAYER_TAG
 call :read_pin avatar_demo AVATAR_TAG
 call :read_pin earthview_demo EARTHVIEW_TAG
+call :read_pin model_builder MODELBUILDER_TAG
 
 if "%RUNTIME_TAG%"=="" ( echo ERROR: versions.json missing 'runtime' pin & exit /b 1 )
 if "%SHELL_TAG%"==""   ( echo ERROR: versions.json missing 'shell' pin & exit /b 1 )
@@ -147,6 +151,7 @@ if "%MODELVIEWER_TAG%"=="" ( echo ERROR: versions.json missing 'modelviewer_demo
 if "%MEDIAPLAYER_TAG%"=="" ( echo ERROR: versions.json missing 'mediaplayer_demo' pin & exit /b 1 )
 if "%AVATAR_TAG%"=="" ( echo ERROR: versions.json missing 'avatar_demo' pin & exit /b 1 )
 if "%EARTHVIEW_TAG%"=="" ( echo ERROR: versions.json missing 'earthview_demo' pin & exit /b 1 )
+if "%MODELBUILDER_TAG%"=="" ( echo ERROR: versions.json missing 'model_builder' pin & exit /b 1 )
 
 :: --- Leia conversion gate ---
 :: leia_plugin >= 2.24.0 (the first plug-in release WITHOUT the conversion
@@ -181,6 +186,8 @@ set "MODELVIEWER_VER=%MODELVIEWER_TAG%"
 set "MEDIAPLAYER_VER=%MEDIAPLAYER_TAG%"
 set "AVATAR_VER=%AVATAR_TAG%"
 set "EARTHVIEW_VER=%EARTHVIEW_TAG%"
+:: model_builder tags carry their own prefix (model-builder-v1.2.0 -> 1.2.0).
+set "MODELBUILDER_VER=%MODELBUILDER_TAG:model-builder-=%"
 if /i "%RUNTIME_VER:~0,1%"=="v" set "RUNTIME_VER=%RUNTIME_VER:~1%"
 if /i "%SHELL_VER:~0,1%"=="v"   set "SHELL_VER=%SHELL_VER:~1%"
 if /i "%LEIA_VER:~0,1%"=="v"    set "LEIA_VER=%LEIA_VER:~1%"
@@ -192,6 +199,7 @@ if /i "%MODELVIEWER_VER:~0,1%"=="v" set "MODELVIEWER_VER=%MODELVIEWER_VER:~1%"
 if /i "%MEDIAPLAYER_VER:~0,1%"=="v" set "MEDIAPLAYER_VER=%MEDIAPLAYER_VER:~1%"
 if /i "%AVATAR_VER:~0,1%"=="v" set "AVATAR_VER=%AVATAR_VER:~1%"
 if /i "%EARTHVIEW_VER:~0,1%"=="v" set "EARTHVIEW_VER=%EARTHVIEW_VER:~1%"
+if /i "%MODELBUILDER_VER:~0,1%"=="v" set "MODELBUILDER_VER=%MODELBUILDER_VER:~1%"
 
 echo ==^> DisplayXR bundle build
 echo     bundle:      v%BUNDLE_VERSION%
@@ -207,6 +215,7 @@ echo     modelviewer: %MODELVIEWER_TAG%
 echo     mediaplayer: %MEDIAPLAYER_TAG%
 echo     avatar:      %AVATAR_TAG%
 echo     earthview:   %EARTHVIEW_TAG%
+echo     model_builder: %MODELBUILDER_TAG% ^(optional, downloaded when ticked^)
 
 :: --- Download each component's installer into _stage\<name>\ ---
 call :download_component runtime     %RUNTIME_TAG% || exit /b 1
@@ -278,6 +287,7 @@ makensis ^
     "/DMEDIAPLAYER_VER=%MEDIAPLAYER_VER%" ^
     "/DAVATAR_VER=%AVATAR_VER%" ^
     "/DEARTHVIEW_VER=%EARTHVIEW_VER%" ^
+    "/DMODELBUILDER_VER=%MODELBUILDER_VER%" ^
     "/DBUNDLE_STAGE=%BUNDLE_STAGE%" ^
     "/DOUTPUT_DIR=%OUT_DIR%" ^
     "%REPO_ROOT%\installer\windows\DisplayXRBundleInstaller.nsi"
