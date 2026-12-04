@@ -324,24 +324,21 @@ class InstallerViewModel(app: Application) : AndroidViewModel(app) {
         if (row.status in UNRESOLVABLE_STATUSES) return
 
         val refusal = browserRefusal(runtimeRow.pin)
-        when {
-            refusal == null -> setRow(browser) {
-                it.copy(
-                    status = plannedStatus(it.installed, it.pin ?: ""),
-                    detail = detailFor(browser, it.installed),
-                )
-            }
-
-            // The runtime leg of THIS run will make the pair whole, so the gate is
-            // deferred rather than shown as a refusal the owner cannot act on.
-            runtimeRow.status in PLANNED_STATUSES -> setRow(browser) {
-                it.copy(
-                    status = plannedStatus(it.installed, it.pin ?: ""),
-                    detail = "Queued after the runtime; the pair is checked again at that point.",
-                )
-            }
-
-            else -> setRow(browser) { it.copy(status = RowStatus.BLOCKED, detail = refusal) }
+        // The runtime leg of THIS run will make the pair whole, so the gate is deferred
+        // rather than shown as a refusal the owner cannot act on.
+        val runtimePlanned = runtimeRow.status in PLANNED_STATUSES
+        setRow(browser) {
+            val status = browserGateStatus(it.installed, it.pin ?: "", refusal, runtimePlanned)
+            it.copy(
+                status = status,
+                detail = when {
+                    status == RowStatus.BLOCKED -> refusal.orEmpty()
+                    // Only a browser that is going to be installed waits for the runtime.
+                    status in PLANNED_STATUSES && refusal != null ->
+                        "Queued after the runtime; the pair is checked again at that point."
+                    else -> detailFor(browser, it.installed)
+                },
+            )
         }
     }
 
@@ -471,14 +468,17 @@ class InstallerViewModel(app: Application) : AndroidViewModel(app) {
                 if (c.id == "browser") {
                     // Re-evaluated here, not only at planning time: the runtime
                     // leg may just have changed the answer, in either direction.
+                    // A browser already at its pin is not installed, so it is never refused.
                     val runtimePin = _state.value.rows.first { it.component.id == "runtime" }.pin
                     val refusal = browserRefusal(runtimePin)
-                    if (refusal != null) {
-                        setRow(c) { it.copy(status = RowStatus.BLOCKED, detail = refusal) }
+                    val b = _state.value.rows.first { it.component.id == c.id }
+                    val status = browserGateStatus(b.installed, b.pin ?: "", refusal, runtimePlanned = false)
+                    if (status == RowStatus.BLOCKED) {
+                        setRow(c) { it.copy(status = RowStatus.BLOCKED, detail = refusal.orEmpty()) }
                         failedCount++
                         continue
                     }
-                    setRow(c) { it.copy(status = plannedStatus(it.installed, it.pin ?: "")) }
+                    setRow(c) { it.copy(status = status) }
                 }
 
                 val row = _state.value.rows.first { it.component.id == c.id }
@@ -639,21 +639,22 @@ class InstallerViewModel(app: Application) : AndroidViewModel(app) {
                 s.copy(
                     phase = Phase.FINISHED,
                     servicesWarning = warning,
-                    summary = buildString {
-                        append("$installedCount installed")
-                        if (failedCount > 0) append(", $failedCount not installed — see the rows above")
-                        append(". ")
-                        if (warning != null) {
-                            append("NOT READY: 3D will not work correctly until the display services are updated (red card above). ")
-                        }
-                        append(if (runtimePresent) "Opening the runtime once…" else "No runtime is installed.")
-                        if (s.rebootRequired) append(" Then REBOOT the tablet — the display services changed.")
-                    },
+                    summary = RunEnd.summary(
+                        installedCount = installedCount,
+                        failedCount = failedCount,
+                        servicesWarning = warning != null,
+                        runtimePresent = runtimePresent,
+                        runtimeInstalledNow = runtimeInstalledNow,
+                        rebootRequired = s.rebootRequired,
+                    ),
                 )
             }
-            // A one-row retry or install only re-opens the runtime if that row WAS the runtime:
-            // otherwise retrying a demo would yank the screen to the runtime dashboard.
-            if (runtimePresent && (only == null || runtimeInstalledNow)) launchRuntimeOnceWhenUnlocked()
+            // Only a run that installed or updated the RUNTIME opens it (footer_launch_once):
+            // an app update leaves the runtime as it was, and the summary says exactly that.
+            // A runtime that is still unopened for some other reason is Home's "Open the
+            // runtime once" button, driven by the status provider.
+            if (runtimePresent && RunEnd.opensRuntime(runtimeInstalledNow)) launchRuntimeOnceWhenUnlocked()
+            checkRuntimeStatus()
         }
     }
 
@@ -845,7 +846,7 @@ class InstallerViewModel(app: Application) : AndroidViewModel(app) {
     private fun plannedSummary(): String {
         val s = _state.value
         val todo = s.rows.count { it.status in PLANNED_STATUSES }
-        val problems = s.rows.count { it.status in ATTENTION_STATUSES }
+        val problems = s.rows.count { ComponentsModel.needsAttentionBeforeRun(it) }
         return buildString {
             append(
                 if (todo == 0) "Nothing to install — everything pinned is already current"
@@ -859,8 +860,6 @@ class InstallerViewModel(app: Application) : AndroidViewModel(app) {
     private companion object {
         const val UNLOCK_WAIT_MS = 10 * 60 * 1000L
 
-        val ATTENTION_STATUSES =
-            setOf(RowStatus.MISSING, RowStatus.UNRESOLVED, RowStatus.BLOCKED, RowStatus.NEWER_INSTALLED)
         val UNRESOLVABLE_STATUSES =
             setOf(RowStatus.MISSING, RowStatus.UNRESOLVED, RowStatus.NOT_PINNED)
         val TERMINAL_STATUSES = setOf(

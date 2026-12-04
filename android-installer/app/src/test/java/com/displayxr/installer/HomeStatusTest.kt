@@ -227,4 +227,34 @@ class HomeStatusTest {
         val f = facts(status("[${session("a.b", display3d = null, focused = true)}]"))
         assertEquals(Fact.UNKNOWN, f.threeDOn)
     }
+
+    @Test
+    fun `several focused sessions - the most recent report wins, whatever the order`() {
+        // A runtime that reports focused:true for every visible session (seen on Android).
+        val older = session("older", display3d = false, mode = 0, age = 5000, focused = true)
+        val newer = session("newer", tracking = false, age = 10, focused = true)
+        for (arr in listOf("[$older,$newer]", "[$newer,$older]")) {
+            val f = facts(status(arr))
+            assertEquals("newer", f.picked?.packageName)
+            assertEquals(Fact.YES, f.threeDOn)
+            assertEquals(Fact.NO, f.seesYou)
+        }
+    }
+
+    @Test
+    fun `open-the-runtime button only while it has never been opened`() {
+        assertTrue(HomeStatus.showOpenRuntimeButton(StatusProbe.NeverOpened, awaitingUnlock = false))
+        assertTrue(HomeStatus.showOpenRuntimeButton(StatusProbe.NotChecked, awaitingUnlock = true))
+        val ok = StatusProbe.Ok(RuntimeStatusParser.parse(status("[]")))
+        for (p in listOf(ok, StatusProbe.NotChecked, StatusProbe.NotInstalled, StatusProbe.Refused, StatusProbe.Failed("x"))) {
+            assertEquals(false, HomeStatus.showOpenRuntimeButton(p, awaitingUnlock = false))
+        }
+    }
+
+    @Test
+    fun `overlay card leaves Needs attention once granted`() {
+        assertEquals(false, HomeStatus.overlayNeedsAttention(true))
+        assertTrue(HomeStatus.overlayNeedsAttention(false))
+        assertTrue(HomeStatus.overlayNeedsAttention(null))
+    }
 }

@@ -195,14 +195,14 @@ why the step exists — please keep them attached to the code.
 | Step | Automated? | The failure it prevents |
 |---|---|---|
 | Install in dependency order, runtime first | yes | An app installed before the runtime just finds no runtime. |
-| **Open the runtime once** | **yes**, at the end of the run | Uninstalling deregisters the `OpenXRRuntimeBroker` ContentProvider and `FLAG_STOPPED` keeps it unresolvable; every OpenXR app then dies at instance creation with `XR_ERROR_RUNTIME_UNAVAILABLE`. Nothing clears it at boot. **The most common virgin-install failure.** |
+| **Open the runtime once** | **yes**, at the end of a run that installed or updated the runtime (an app-only run leaves it alone); Home offers the button while the runtime's status provider says it was never opened | Uninstalling deregisters the `OpenXRRuntimeBroker` ContentProvider and `FLAG_STOPPED` keeps it unresolvable; every OpenXR app then dies at instance creation with `XR_ERROR_RUNTIME_UNAVAILABLE`. Nothing clears it at boot. **The most common virgin-install failure.** |
 | "Display over other apps" for the runtime | **deep-link only** | `SYSTEM_ALERT_WINDOW` is an app-op. No ordinary app can grant it to another package. Without it see-through apps render on a **black background** while 3D and weaving keep working, so it reads as a content bug. |
-| Browser ↔ runtime pairing | yes, as a refusal | A browser paired with a runtime that is not its pinned match renders **all 3D content black**, with no error on screen, while every other app keeps weaving. |
+| Browser ↔ runtime pairing | yes, as a refusal — only when the browser would be installed; a browser already at its pin is never refused | A browser paired with a runtime that is not its pinned match renders **all 3D content black**, with no error on screen, while every other app keeps weaving. |
 | Per-app state (installed vs pinned) | yes, **where the version can be read** | It doubles as an updater — but see *Versions that cannot be read* below: a number that means something else is not a weaker signal, it is the wrong one. |
 | A confirmation dialog that never appears | 20 s timeout → RETRY, 5 min → move on | On the K68 the first run sat on "confirm on screen" for an hour with nothing on screen to confirm. |
 | Waiting for an unlocked screen before opening the runtime | yes | Launching an app behind the keyguard crashes Model Viewer and Gaussian Splat ([displayxr-runtime#1358](https://github.com/DisplayXR/displayxr-runtime/issues/1358)), and a long run ends unattended. |
 | Signature-mismatch dead end | reported, never performed | Android refuses to upgrade across a signing-key change. The only fix drops that app's data, so the installer names the app and the Settings path, and stops. |
-| Installed build newer than the pin | reported, skipped | Android refuses a downgrade. No uninstall is offered — see below. |
+| Installed build newer than the pin | shown on the row, skipped (not a Needs-attention item) | Android refuses a downgrade. No uninstall is offered — see below. |
 
 ## What it does NOT do
 
@@ -291,7 +291,7 @@ and the foreground re-raise rule.
 
 ## The lockscreen
 
-A run ends by opening the runtime once, and after a large download it ends unattended. Launching an
+A run that installed the runtime ends by opening it once, and after a large download it ends unattended. Launching an
 app behind the keyguard is the documented crash path for Model Viewer and Gaussian Splat
 (displayxr-runtime#1358) — the tablet was in fact on the lockscreen when the first device run
 started. So `KeyguardManager.isKeyguardLocked()` is checked twice: a run will not **start** into a

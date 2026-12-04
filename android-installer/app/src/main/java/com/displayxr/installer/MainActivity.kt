@@ -167,8 +167,10 @@ class MainActivity : AppCompatActivity() {
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
 
+        // Only while the runtime has never been opened (Home's own signal) or a run is waiting
+        // to open it: once it has run, the step is done, whoever did it.
         ui.runtimeLaunchBtn.visibility =
-            if (s.phase == Phase.FINISHED || s.awaitingUnlock) View.VISIBLE else View.GONE
+            if (HomeStatus.showOpenRuntimeButton(s.runtimeStatus, s.awaitingUnlock)) View.VISIBLE else View.GONE
 
         val planned = ComponentsModel.updateCount(s.rows)
         ui.installBtn.isEnabled = when (s.phase) {
@@ -259,16 +261,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * One line per row the engine already flags: the statuses plannedSummary() counts as
-     * "need attention", plus a failed or stalled install. Nothing new is checked here.
+     * One line per row the owner has to act on ([ComponentsModel.needsAttention]): refused,
+     * unresolvable, failed or stalled. A build newer than the pin is not one; its row says so.
      */
     private fun attentionRows(s: UiState): List<RowState> =
-        s.rows.filter { it.status in ATTENTION_ROW_STATUSES }
+        s.rows.filter { ComponentsModel.needsAttention(it) }
 
     private fun anyAttention(s: UiState): Boolean =
         s.globalError != null || s.rebootRequired || s.servicesWarning != null ||
             !packageManager.canRequestPackageInstalls() || attentionRows(s).isNotEmpty() ||
-            ui.runtimeLaunchBtn.visibility == View.VISIBLE
+            ui.runtimeLaunchBtn.visibility == View.VISIBLE || ui.overlayCard.visibility == View.VISIBLE
 
     private fun renderAttentionRows(s: UiState) {
         val rows = attentionRows(s)
@@ -364,7 +366,7 @@ class MainActivity : AppCompatActivity() {
                 if (isNotEmpty()) append("\n")
                 append(row.detail)
             }
-            if (row.component.id == "browser" && row.installed is Installed.Absent && row.status == RowStatus.SKIPPED) {
+            if (ComponentsModel.showsBrowserSizeNote(row)) {
                 if (isNotEmpty()) append("\n")
                 append(getString(R.string.browser_size_note))
             }
@@ -471,13 +473,12 @@ class MainActivity : AppCompatActivity() {
         RowStatus.UPDATE -> "Update available" to R.color.dxr_accent
         RowStatus.UPDATE_UNVERIFIABLE -> "Will install the pinned build" to R.color.dxr_accent
         RowStatus.UP_TO_DATE -> "Up to date" to R.color.dxr_ok
+        // Informational, not a warning: nothing to do, and not listed under Needs attention.
         RowStatus.NEWER_INSTALLED ->
             (if (row.component.service != null)
-                "Installed build is newer than the pinned display services. Android refuses a " +
-                    "downgrade, so this is skipped."
+                "Installed build is newer than the pinned display services; kept as it is."
             else
-                "Installed build is newer than the pin. Android refuses a downgrade, so this is " +
-                    "skipped.") to R.color.dxr_warn
+                "Installed build is newer than the pin; kept as it is.") to R.color.dxr_muted
         RowStatus.BLOCKED -> "Refused" to R.color.dxr_error
         RowStatus.SKIPPED -> "Not selected" to R.color.dxr_muted
         RowStatus.DOWNLOADING ->
@@ -492,7 +493,10 @@ class MainActivity : AppCompatActivity() {
         val canInstall = packageManager.canRequestPackageInstalls()
         ui.unknownSourcesCard.visibility = if (canInstall) View.GONE else View.VISIBLE
 
-        ui.overlayState.text = when (vm.runtimeOverlayGranted()) {
+        val granted = vm.runtimeOverlayGranted()
+        // Granted = nothing left to do, so the card leaves Needs attention altogether.
+        ui.overlayCard.visibility = if (HomeStatus.overlayNeedsAttention(granted)) View.VISIBLE else View.GONE
+        ui.overlayState.text = when (granted) {
             true -> getString(R.string.overlay_granted)
             false -> "Not allowed yet — see-through apps will render on black."
             // Reading another package's app-op needs a privileged permission this
@@ -568,12 +572,6 @@ class MainActivity : AppCompatActivity() {
     private companion object {
         const val K_TAB = "tab"
         const val K_FILTER = "filter"
-
-        /** Rows listed under Home's "Needs attention". */
-        val ATTENTION_ROW_STATUSES = setOf(
-            RowStatus.MISSING, RowStatus.UNRESOLVED, RowStatus.BLOCKED, RowStatus.NEWER_INSTALLED,
-            RowStatus.FAILED, RowStatus.CONFIRM_STALLED,
-        )
 
         /** Statuses whose sentence adds something the chip does not already say. */
         val DETAIL_LABEL_STATUSES = setOf(
