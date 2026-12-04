@@ -20,6 +20,8 @@ data class SessionEntry(
     val display3d: Boolean?,
     val tracking: Boolean?,
     val visible: Boolean?,
+    /** XR_SESSION_STATE_FOCUSED (runtime #2947). Null on a runtime that predates the key. */
+    val focused: Boolean? = null,
     val modeIndex: Int?,
     val ageMs: Long?,
 )
@@ -113,6 +115,7 @@ object RuntimeStatusParser {
                 display3d = optBool(o, "display_3d"),
                 tracking = optBool(o, "tracking"),
                 visible = optBool(o, "visible"),
+                focused = optBool(o, "focused"),
                 modeIndex = optInt(o, "mode_index"),
                 ageMs = optLong(o, "age_ms"),
             )
@@ -138,7 +141,20 @@ object RuntimeStatusParser {
 object HomeStatus {
 
     /**
+     * The session the user is in, when the runtime says so: the one reporting
+     * `focused: true` (runtime #2947). Null when no entry carries the key (older runtime)
+     * or no session is focused (for example, this dashboard is in front); Home then falls
+     * back to [pickSession]'s visible-session heuristic.
+     */
+    fun focusedSession(sessions: List<SessionEntry>): SessionEntry? =
+        sessions.firstOrNull { it.focused == true }
+
+    /**
      * The session Home describes: visible and with the panel in 3D for it.
+     *
+     * When the runtime reports a focused session ([focusedSession]), that session decides
+     * alone: its 3D, or nothing (a focused 2D app means "3D off", even if another app is
+     * still visible in 3D behind it). Otherwise, the heuristic below:
      *
      * The spec asks to prefer the foreground app's session, so a background app cannot
      * hold "3D on". Android does not tell an ordinary app which app is in front without
@@ -146,9 +162,11 @@ object HomeStatus {
      * reported one (smallest `age_ms`) stands in for it. Reports are sent on change, so
      * the app that most recently became visible or changed mode wins.
      */
-    fun pickSession(sessions: List<SessionEntry>): SessionEntry? =
-        sessions.filter { it.visible == true && it.display3d == true }
+    fun pickSession(sessions: List<SessionEntry>): SessionEntry? {
+        focusedSession(sessions)?.let { return if (it.display3d == true) it else null }
+        return sessions.filter { it.visible == true && it.display3d == true }
             .minByOrNull { it.ageMs ?: Long.MAX_VALUE }
+    }
 
     /**
      * @param rebootPending [RebootTracker]: display services were updated and the tablet has
