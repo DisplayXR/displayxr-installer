@@ -959,12 +959,18 @@ FunctionEnd
 ; nothing, silently. An elevated 64-bit one can.
 ; Advisory only: Ignore continues, and RunChildInstaller still handles a holder
 ; that appears later.
+;
+; installer#127: the user is first offered "close them for me" (graceful window
+; close, then end by PID tree -- runtime-holders.ps1). Declining, or a holder
+; that survives the close, falls back to the Abort/Retry/Ignore choice.
 ;--------------------------------
 Function RuntimeHolderPreflight
     Push $0
     Push $1
     Push $2
     Push $3
+    Push $4
+    StrCpy $4 0   ; 1 once the close offer has been made
 
     ReadRegStr $1 HKLM "Software\DisplayXR\Runtime" "InstallPath"
     StrCmp $1 "" rhp_done
@@ -975,8 +981,9 @@ Function RuntimeHolderPreflight
     StrCpy $3 "powershell.exe"
 
   rhp_scan:
-    ; `$$` is a literal '$' for PowerShell.
-    nsExec::ExecToStack `"$3" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$ErrorActionPreference='SilentlyContinue'; $$d=Join-Path '$1' 'DisplayXRClient.dll'; $$cl=@{}; Get-CimInstance Win32_Process | ForEach-Object { $$cl[[int]$$_.ProcessId]=[string]$$_.CommandLine }; Get-Process | Where-Object { $$_.Id -ne $$PID -and $$_.Name -notmatch '^displayxr-(service|shell|conversion-host|tracking-host)$$' -and -not ([string]$$cl[$$_.Id]).Contains('XRDeviceService') -and ($$_.Modules | Where-Object { $$_.FileName -eq $$d }) } | ForEach-Object { '  - ' + $$_.Name + ' (PID ' + $$_.Id + ')' }"`
+    ; The scan (and the close below) live in runtime-holders.ps1, which
+    ; reports each holder by its root process and product name.
+    nsExec::ExecToStack `"$3" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\runtime-holders.ps1" -Dll "$1\DisplayXRClient.dll"`
     Pop $0   ; exit code
     Pop $2   ; holder lines
     StrCmp $2 "" rhp_done
@@ -984,6 +991,23 @@ Function RuntimeHolderPreflight
     DetailPrint "DisplayXRClient.dll is in use by:"
     DetailPrint "$2"
     ${BLog} "Before the runtime update, DisplayXRClient.dll is in use by:$\r$\n$2"
+
+    ; installer#127: offer to close them, once per run. A silent run never
+    ; closes anything on its own (/SD IDNO) and answers Ignore below, as before.
+    StrCmp $4 1 rhp_ask
+    StrCpy $4 1
+    MessageBox MB_YESNOCANCEL|MB_ICONEXCLAMATION "These programs are using DisplayXR and will block the runtime update:$\r$\n$\r$\n$2$\r$\n$\r$\nClose them now?$\r$\n$\r$\nYes$\t= close them for me (unsaved work in them may be lost)$\r$\nNo$\t= I will close them myself$\r$\nCancel$\t= stop now (nothing has been changed)" /SD IDNO IDYES rhp_close IDNO rhp_ask
+    Abort
+
+  rhp_close:
+    DetailPrint "Closing them..."
+    ${BLog} "Closing them at the user's request."
+    nsExec::ExecToStack `"$3" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\runtime-holders.ps1" -Dll "$1\DisplayXRClient.dll" -Close`
+    Pop $0
+    Pop $2
+    Goto rhp_scan   ; anything that survived is listed again, with Abort/Retry/Ignore
+
+  rhp_ask:
     ${If} ${Silent}
         ${BLog} "Continuing anyway (a silent run answers Ignore); the runtime installer may still stop on them (exit code 6)."
     ${EndIf}
@@ -991,6 +1015,7 @@ Function RuntimeHolderPreflight
     Abort
 
   rhp_done:
+    Pop $4
     Pop $3
     Pop $2
     Pop $1
@@ -1970,6 +1995,7 @@ Function .onInit
     ; (keep this list in step with the DetectComponent calls below).
     InitPluginsDir
     File "/oname=$PLUGINSDIR\probe-zero-filled.ps1" "${__FILEDIR__}\probe-zero-filled.ps1"
+    File "/oname=$PLUGINSDIR\runtime-holders.ps1" "${__FILEDIR__}\runtime-holders.ps1"
     StrCpy $G_ProbeMap ""
     !insertmacro ProbeAdd "DisplayXRMCP"
     !insertmacro ProbeAdd "DisplayXRGaussianSplat"
