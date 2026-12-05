@@ -471,8 +471,11 @@ jobs:
           # cross-check 1 ties it to the APK stamp.
           # 2026-12-03: CNSDK marker moved to 0.10.104+223.6cfab43 (runtime CNSDK_TAG v0.10.104 —
           # runtime #2927, matches leia-plugin v2.28.0); cross-check 1 ties it to the APK stamp.
+          # 2026-12-05: CNSDK marker moved to 0.10.108+226.95ce939 (runtime v2.74.2 stamps it,
+          # versions.json cnsdk_services v0.10.108, leia-plugin v2.31.0); cross-check 1 ties it
+          # to the APK stamp.
           printf '%s\n' \
-            'PLUGIN_EMBEDS cnsdk-android-0.10.104+223.6cfab43' \
+            'PLUGIN_EMBEDS cnsdk-android-0.10.108+226.95ce939' \
             'PLUGIN_EMBEDS get_last_frame_dropped_cnsdk' \
             'PLUGIN_EMBEDS request_display_mode_cnsdk' \
             'PLUGIN_EMBEDS leia_cnsdk_set_display_mode_3d' \
