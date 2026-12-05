@@ -310,21 +310,34 @@ Var G_ModelBuilderVer
 !macroend
 
 ;--------------------------------
-; WriteInstallLog — save the install details to ${BUNDLE_LOG_FILE}.
+; install.log — what this run found and decided, written as it happens.
 ;
 ; The bundle used to leave nothing on disk: its DetailPrint lines lived only
 ; in the details list of the install window, so once the user closed it a
 ; "the install felt broken" report could only be reconstructed from source.
-; This copies that list to a file (the NSIS-wiki DumpLog technique — read the
-; instfiles page's list view, control 1016, item by item), keeping the
-; previous run's log beside it as install.prev.log.
+; Copying that list at the end (WriteInstallLog, the NSIS-wiki DumpLog
+; technique) fixed the interactive case only: a silent (/S) run has no window
+; and so no list, and its install.log said nothing but "completed". Testers
+; then had to re-run the bundle's logic by hand to learn which components it
+; installed, skipped or failed, and what it decided about the LeiaSR runtime.
 ;
-; A silent (/S) run has no window and so no list; it writes the header and a
-; one-line outcome summary instead. Child installers run /S, so their own
-; details were never in the list — the summary lines here (failures, blockers)
-; are what the bundle learned from their exit codes.
+; So every run now keeps a plain record, silent or not:
+;   StartInstallLog (first section) - moves the previous run's log to
+;     install.prev.log and starts a new file: version, time, parameters, and
+;     for every component what was installed before this run, whether it is
+;     ticked, and the bundle's pin. A stale log never describes an older run.
+;   ${BLog} "<line>" - appends one line at each decision point: the LeiaSR
+;     decision and why, each component installed / upgraded / skipped
+;     (current) / removed / FAILED with the child installer's exit code, each
+;     dxr-get command line and its exit code, the ActiveRuntime repair, the
+;     service restart. FileWrite, not DetailPrint, so /S gets it too; each
+;     line is flushed (file closed) before the step it describes runs on.
+;   WriteInstallLog (end) - appends the result and exit code, and in an
+;     interactive run the copied details list below it, as before.
 ;
-; Best-effort: any failure leaves the install unaffected.
+; Child installers run /S, so their own details are not here; their exit
+; codes are. Best-effort: any failure to write leaves the install unaffected.
+; Lines are ASCII on purpose (FileWrite writes the ANSI code page).
 ;--------------------------------
 !define BUNDLE_LOG_FILE      "${BUNDLE_CACHE_DIR}\install.log"
 !define BUNDLE_LOG_PREV_FILE "${BUNDLE_CACHE_DIR}\install.prev.log"
@@ -340,6 +353,35 @@ Var G_ModelBuilderVer
     !endif
 !endif
 
+Var G_LogStarted   ; 1 once StartInstallLog has started this run's file
+Var G_ExitCode     ; the exit code SetErrorLevel was given (0 = none)
+
+; BundleLogWrite / ${BLog} - append one line to this run's install.log.
+; Opens, appends and closes per line, so a line is on disk before the step
+; it announces runs (a bundle killed mid-chain still leaves its log). Does
+; nothing until StartInstallLog has run, so it can never append to the
+; previous run's file. Preserves every register.
+Function BundleLogWrite
+    Exch $R9                 ; in: the line
+    Push $R8
+    StrCmp $G_LogStarted 1 0 blw_done
+    ClearErrors
+    FileOpen $R8 "${BUNDLE_LOG_FILE}" a
+    IfErrors blw_done
+    FileSeek $R8 0 END
+    FileWrite $R8 "$R9$\r$\n"
+    FileClose $R8
+  blw_done:
+    Pop $R8
+    Pop $R9
+FunctionEnd
+
+!macro BLog Text
+    Push `${Text}`
+    Call BundleLogWrite
+!macroend
+!define BLog "!insertmacro BLog"
+
 Function WriteInstallLog
     Exch $R0                 ; in: outcome word ("completed" / "aborted")
     Push $0
@@ -351,25 +393,31 @@ Function WriteInstallLog
     Push $6
     Push $R1
 
-    CreateDirectory "${BUNDLE_CACHE_DIR}"
-    Delete "${BUNDLE_LOG_PREV_FILE}"
-    Rename "${BUNDLE_LOG_FILE}" "${BUNDLE_LOG_PREV_FILE}"
+    ; An Abort before the first section (none today) would find no file
+    ; started for this run: start one, so the log still describes this run.
+    ${If} $G_LogStarted != 1
+        Call StartInstallLog
+    ${EndIf}
 
     ClearErrors
-    FileOpen $5 "${BUNDLE_LOG_FILE}" w
+    FileOpen $5 "${BUNDLE_LOG_FILE}" a
     IfErrors wil_exit
+    FileSeek $5 0 END
 
     ${GetTime} "" "L" $0 $1 $2 $3 $4 $6 $R1
-    FileWrite $5 "DisplayXR bundle ${BUNDLE_VERSION} - $2-$1-$0 $4:$6:$R1 - $R0$\r$\n"
-    FileWrite $5 "Installer: $EXEPATH$\r$\n"
+    ${If} $R0 == "aborted"
+        FileWrite $5 "Result: aborted at $4:$6:$R1 (Abort was chosen); the components after that point were not installed.$\r$\n"
+    ${Else}
+        FileWrite $5 "Result: $R0 at $4:$6:$R1, exit code $G_ExitCode (0 = everything ticked is in place, 2 = the runtime failed, 3 = another component failed).$\r$\n"
+    ${EndIf}
     ${If} $G_ChildFailures != ""
         FileWrite $5 "Components that did not install cleanly: $G_ChildFailures$\r$\n"
     ${EndIf}
-    FileWrite $5 "$\r$\n"
 
     ; The details list, if there is a window to read it from. Check silence
     ; first: under /S $HWNDPARENT is 0, and FindWindow with a null parent
-    ; would search every top-level dialog on the desktop.
+    ; would search every top-level dialog on the desktop. A silent run has
+    ; no list; the lines above are its whole record.
     StrCpy $0 0
     ${IfNot} ${Silent}
     ${AndIf} $HWNDPARENT != 0
@@ -377,9 +425,9 @@ Function WriteInstallLog
         GetDlgItem $0 $0 1016
     ${EndIf}
     ${If} $0 == 0
-        FileWrite $5 "(silent run: no details window to copy)$\r$\n"
         Goto wil_close
     ${EndIf}
+    FileWrite $5 "$\r$\nDetails window (copied at the end of the run):$\r$\n"
 
     SendMessage $0 ${LVM_GETITEMCOUNT} 0 0 $6
     System::Call '*(&t${NSIS_MAX_STRLEN})p.r3'
@@ -423,6 +471,7 @@ FunctionEnd
 ;--------------------------------
 !macro ChildFailed Human Code IsRuntime
     DetailPrint "ERROR: ${Human} installer exited with code ${Code}."
+    ${BLog} "${Human}: FAILED, installer exit code ${Code}."
     StrCpy $G_ChildFailures "$G_ChildFailures${Human}=${Code}; "
     !if ${IsRuntime} == 1
         StrCpy $G_RuntimeFailed 1
@@ -432,8 +481,10 @@ FunctionEnd
         ReadRegStr $R9 HKLM "Software\DisplayXR\Runtime" "LastInstallBlockers"
         ${If} $R9 != ""
             DetailPrint "Programs using the runtime: $R9"
+            ${BLog} "Programs using the runtime (LastInstallBlockers): $R9"
         ${EndIf}
         DetailPrint "The remaining components will not be installed; the DisplayXR Service is still restarted."
+        ${BLog} "The remaining components will not be installed or removed: every one of them needs the runtime."
         MessageBox MB_OK|MB_ICONSTOP "${Human} installer exited with code ${Code}.$\n$\nThe remaining components were not installed. Close any program using DisplayXR and run this installer again." /SD IDOK
     !else
         MessageBox MB_OK|MB_ICONEXCLAMATION "${Human} installer exited with code ${Code}.$\n$\nThe other components are still being installed. Run this installer again to retry ${Human}." /SD IDOK
@@ -449,6 +500,7 @@ FunctionEnd
 !macro SkipIfRuntimeFailed Human
     ${If} $G_RuntimeFailed == 1
         DetailPrint "Skipping ${Human}: the DisplayXR Runtime install failed."
+        ${BLog} "${Human}: skipped, the DisplayXR Runtime install failed."
         Return
     ${EndIf}
 !macroend
@@ -462,6 +514,7 @@ FunctionEnd
 ;--------------------------------
 !macro ChildRemoved Human Code
     DetailPrint "  ${Human} uninstaller exit code: ${Code}"
+    ${BLog} "${Human}: removed (installed but not ticked), uninstaller exit code ${Code}."
     ${If} ${Code} != 0
         StrCpy $G_ChildFailures "$G_ChildFailures${Human} (remove)=${Code}; "
     ${EndIf}
@@ -513,6 +566,7 @@ FunctionEnd
     ${VersionCompare} "${InstalledVer}" "${TargetVer}" $R0
     ${If} $R0 == 2
         DetailPrint "Upgrading ${Human} (${InstalledVer} -> ${TargetVer})..."
+        ${BLog} "${Human}: upgrading ${InstalledVer} to ${TargetVer}."
         File "${BUNDLE_STAGE}\${ExeName}"
         StrCpy $G_ChildExe   "${ExeName}"
         StrCpy $G_ChildHuman "${Human}"
@@ -524,6 +578,7 @@ FunctionEnd
         Delete "$INSTDIR\${ExeName}"
     ${Else}
         DetailPrint "${Human} ${InstalledVer} is current (target ${TargetVer}) — skipping."
+        ${BLog} "${Human}: skipped, ${InstalledVer} is installed and current (bundle pin ${TargetVer})."
     ${EndIf}
 !macroend
 
@@ -563,7 +618,11 @@ Function RunChildInstaller
     StrCpy $R6 ""            ; extra switches for a retry run
   rci_run:
     StrCpy $G_ChildRan 1
+    ${BLog} "$G_ChildHuman: running $G_ChildExe /S $G_ChildArgs$R6"
     !insertmacro ExecChild '"$INSTDIR\$G_ChildExe" /S $G_ChildArgs$R6'
+    ${If} $0 == 0
+        ${BLog} "$G_ChildHuman: installed (installer exit code 0)."
+    ${EndIf}
     StrCmp $0 "6" 0 rci_done
 
     ReadRegStr $R7 HKLM "Software\DisplayXR\Runtime" "LastInstallBlockers"
@@ -572,15 +631,21 @@ Function RunChildInstaller
     ${EndIf}
     DetailPrint "$G_ChildHuman cannot update: DisplayXRClient.dll is in use by:"
     DetailPrint "$R7"
+    ${BLog} "$G_ChildHuman: installer exit code 6, DisplayXRClient.dll is in use by:$\r$\n$R7"
+    ${If} ${Silent}
+        ${BLog} "$G_ChildHuman: not retried (a silent run answers Cancel to the close-programs prompt)."
+    ${EndIf}
     MessageBox MB_YESNOCANCEL|MB_ICONEXCLAMATION "$G_ChildHuman can't update while these programs are using it:$\r$\n$\r$\n$R7$\r$\n$\r$\nClose every OpenXR application, including any web browser tab that has shown a WebXR page.$\r$\n$\r$\nYes$\t= close them for me (each is asked to close normally, so unsaved work can still be saved)$\r$\nNo$\t= I closed them myself, try again$\r$\nCancel$\t= stop the installation (the installed runtime is unchanged)" /SD IDCANCEL IDYES rci_close IDNO rci_retry
     Goto rci_done
   rci_close:
     StrCpy $R6 " /CLOSEAPPS"
     DetailPrint "Retrying $G_ChildHuman, asking the programs above to close..."
+    ${BLog} "$G_ChildHuman: retrying with /CLOSEAPPS (Yes was chosen)."
     Goto rci_run
   rci_retry:
     StrCpy $R6 ""
     DetailPrint "Retrying $G_ChildHuman..."
+    ${BLog} "$G_ChildHuman: retrying (No was chosen: the programs were closed by hand)."
     Goto rci_run
 
   rci_done:
@@ -642,10 +707,12 @@ Function CatalogInstall
 
     StrCpy $G_ChildRan 1
     DetailPrint "Downloading $G_ChildHuman from the DisplayXR Catalog (dxr-get install $G_CatId)..."
+    ${BLog} "$G_ChildHuman: running $\"$R1\dxr-get.exe$\" install $G_CatId --yes --no-runtime --no-start-service"
     nsExec::ExecToLog /TIMEOUT=600000 '"$R1\dxr-get.exe" install $G_CatId --yes --no-runtime --no-start-service'
     Pop $0
     ${If} $0 == 0
         DetailPrint "$G_ChildHuman - done."
+        ${BLog} "$G_ChildHuman: installed (dxr-get exit code 0)."
         Goto ci_done
     ${EndIf}
 
@@ -678,6 +745,7 @@ Function CatalogInstall
 
   ci_failed:
     DetailPrint "ERROR: $G_ChildHuman was not installed: $R2 (dxr-get exit $0)."
+    ${BLog} "$G_ChildHuman: FAILED, $R2 (dxr-get exit $0)."
     StrCpy $G_ChildFailures "$G_ChildFailures$G_ChildHuman=dxr-get $0; "
     ${If} $0 == 10
     ${OrIf} $0 == 11
@@ -709,39 +777,87 @@ FunctionEnd
 ;--------------------------------
 Var G_LeiaSRDecision
 
+; LsrField: field N (1-based) of a "|"-separated string, "" when absent.
+!macro LsrField Str N Out
+    ClearErrors
+    ${WordFind} "${Str}" "|" "E+${N}" ${Out}
+    ${If} ${Errors}
+        !if ${N} == 1
+            StrCpy ${Out} "${Str}"   ; no "|" at all: the whole answer
+        !else
+            StrCpy ${Out} ""
+        !endif
+    ${EndIf}
+!macroend
+
 Function LeiaSRViaCatalog
     Push $1
     Push $2
     Push $3
     Push $R1
+    Push $R2
+    Push $R3
+    Push $R4
     ReadRegStr $R1 HKLM "Software\DisplayXR\Runtime" "InstallPath"
     ${If} $R1 == ""
     ${OrIfNot} ${FileExists} "$R1\dxr-get.exe"
         StrCpy $0 "no dxr-get"
+        ${BLog} "LeiaSR decision: not made - the installed DisplayXR Runtime has no dxr-get.exe to ask the catalog with."
         Goto lsr_out
     ${EndIf}
     ${If} $G_CatOffline == 1
         StrCpy $0 "offline"
+        ${BLog} "LeiaSR decision: not made - the DisplayXR Catalog could not be reached earlier in this run."
         Goto lsr_out
     ${EndIf}
     StrCpy $3 "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
     ${IfNot} ${FileExists} $3
         StrCpy $3 "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
     ${EndIf}
-    nsExec::ExecToStack /TIMEOUT=120000 `"$3" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$ErrorActionPreference='SilentlyContinue'; $$j = (& '$R1\dxr-get.exe' list --json --no-runtime 2>$$null | Out-String) | ConvertFrom-Json; $$rows = if ($$j.items) { $$j.items } else { $$j }; $$i = $$rows | Where-Object { $$_.id -eq 'leia-sr' } | Select-Object -First 1; $$p = $$i.prerequisites | Where-Object { $$_.name -eq 'LeiaSR Runtime' } | Select-Object -First 1; if (-not $$i) { 'noitem' } elseif ($$i.detected -ne 'high') { 'nodisplay' } elseif (-not $$p) { 'noprereq' } elseif ($$p.met) { 'present' } elseif (-not $$p.installable) { 'notinstallable' } else { 'fetch' }"`
+    nsExec::ExecToStack /TIMEOUT=120000 `"$3" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$ErrorActionPreference='SilentlyContinue'; $$j = (& '$R1\dxr-get.exe' list --json --no-runtime 2>$$null | Out-String) | ConvertFrom-Json; $$rows = if ($$j.items) { $$j.items } else { $$j }; $$i = $$rows | Where-Object { $$_.id -eq 'leia-sr' } | Select-Object -First 1; $$p = $$i.prerequisites | Where-Object { $$_.name -eq 'LeiaSR Runtime' } | Select-Object -First 1; $$d = if (-not $$i) { 'noitem' } elseif ($$i.detected -ne 'high') { 'nodisplay' } elseif (-not $$p) { 'noprereq' } elseif ($$p.met) { 'present' } elseif (-not $$p.installable) { 'notinstallable' } else { 'fetch' }; $$d + '|' + [string]$$i.detected + '|' + [string]$$p.met + '|' + [string]$$p.installable"`
     Pop $1
     Pop $2
-    StrCpy $G_LeiaSRDecision $2 5
+    ; $2 = "<decision>|<detected>|<prereq met>|<prereq installable>" plus a
+    ; trailing newline. The last three are only for the log.
+    ${WordReplace} "$2" "$\r" "" "+" $2
+    ${WordReplace} "$2" "$\n" "" "+" $2
+    !insertmacro LsrField $2 1 $G_LeiaSRDecision
+    !insertmacro LsrField $2 2 $R2
+    !insertmacro LsrField $2 3 $R3
+    !insertmacro LsrField $2 4 $R4
+    ${If} $R2 == ""
+        StrCpy $R2 "(none)"
+    ${EndIf}
+    ${BLog} "Leia SR display detection: $R2 (dxr-get list --json, item leia-sr; 'high' = an EDID match for a Leia SR display)."
+    ${BLog} "LeiaSR runtime: prerequisite met = $R3, installable by the catalog = $R4 (the leia-sr item's 'LeiaSR Runtime' prerequisite, as dxr-get detects it)."
+    ${If} $G_LeiaSRDecision == "fetch"
+        StrCpy $R2 "a Leia SR display is connected and the LeiaSR runtime is missing"
+    ${ElseIf} $G_LeiaSRDecision == "nodisplay"
+        StrCpy $R2 "no Leia SR display was detected with high confidence, so the LeiaSR runtime is not downloaded"
+    ${ElseIf} $G_LeiaSRDecision == "present"
+        StrCpy $R2 "the LeiaSR runtime is already installed and is left as it is"
+    ${ElseIf} $G_LeiaSRDecision == "notinstallable"
+        StrCpy $R2 "the LeiaSR runtime is missing and the catalog cannot install it on this PC"
+    ${ElseIf} $G_LeiaSRDecision == "noprereq"
+        StrCpy $R2 "the catalog's leia-sr item names no LeiaSR Runtime prerequisite"
+    ${ElseIf} $G_LeiaSRDecision == "noitem"
+        StrCpy $R2 "the catalog has no leia-sr item"
+    ${Else}
+        StrCpy $R2 "the catalog listing gave no answer (PowerShell exit $1, output '$2')"
+    ${EndIf}
+    ${BLog} "LeiaSR decision: $G_LeiaSRDecision - $R2."
     ${If} $1 != 0
     ${OrIf} $G_LeiaSRDecision != "fetch"
-        StrCpy $0 "catalog says: $2 (exit $1)"
+        StrCpy $0 "catalog says: $G_LeiaSRDecision (exit $1)"
         Goto lsr_out
     ${EndIf}
 
     StrCpy $G_ChildRan 1
     DetailPrint "A Leia SR display is connected and the LeiaSR runtime is missing: installing the Leia SR plug-in and the LeiaSR runtime from the DisplayXR Catalog (dxr-get install leia-sr)..."
+    ${BLog} "DXR Leia SR Plug-in: running $\"$R1\dxr-get.exe$\" install leia-sr --yes --no-runtime --no-start-service"
     nsExec::ExecToLog /TIMEOUT=600000 '"$R1\dxr-get.exe" install leia-sr --yes --no-runtime --no-start-service'
     Pop $1
+    ${BLog} "DXR Leia SR Plug-in: dxr-get install leia-sr exit code $1."
     ${If} $1 == 0
         StrCpy $0 "done"
     ${Else}
@@ -754,6 +870,9 @@ Function LeiaSRViaCatalog
     ${EndIf}
 
   lsr_out:
+    Pop $R4
+    Pop $R3
+    Pop $R2
     Pop $R1
     Pop $3
     Pop $2
@@ -791,15 +910,20 @@ FunctionEnd
             ${VersionCompare} "${VerVar}" "${PinVer}" $R0
             ${If} $R0 == 2
                 DetailPrint "Updating ${Human} (${VerVar}, bundle pin ${PinVer})..."
+                ${BLog} "${Human}: updating ${VerVar} (bundle pin ${PinVer}) from the DisplayXR Catalog."
                 Call CatalogInstall
             ${Else}
                 DetailPrint "${Human} ${VerVar} is current (target ${PinVer}) — skipping."
+                ${BLog} "${Human}: skipped, ${VerVar} is installed and current (bundle pin ${PinVer})."
             ${EndIf}
         ${Else}
             ReadRegStr $1 HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${ArpKey}" "UninstallString"
             ${If} $1 != ""
                 DetailPrint "${Human}: registry entry present, files missing or damaged - reinstalling."
+                ${BLog} "${Human}: registry entry present, files missing or damaged - reinstalling."
                 DeleteRegValue HKLM "${MarkerKey}" "Version"
+            ${Else}
+                ${BLog} "${Human}: not installed, ticked - installing from the DisplayXR Catalog."
             ${EndIf}
             Call CatalogInstall
         ${EndIf}
@@ -859,6 +983,10 @@ Function RuntimeHolderPreflight
 
     DetailPrint "DisplayXRClient.dll is in use by:"
     DetailPrint "$2"
+    ${BLog} "Before the runtime update, DisplayXRClient.dll is in use by:$\r$\n$2"
+    ${If} ${Silent}
+        ${BLog} "Continuing anyway (a silent run answers Ignore); the runtime installer may still stop on them (exit code 6)."
+    ${EndIf}
     MessageBox MB_ABORTRETRYIGNORE|MB_ICONEXCLAMATION "These programs are using DisplayXR and will block the runtime update:$\r$\n$\r$\n$2$\r$\n$\r$\nClose them, then choose Retry.$\r$\n$\r$\nAbort$\t= stop now (nothing has been changed)$\r$\nRetry$\t= check again$\r$\nIgnore$\t= continue anyway (you will be asked again if they are still running)" /SD IDIGNORE IDRETRY rhp_scan IDIGNORE rhp_done
     Abort
 
@@ -1121,12 +1249,16 @@ FunctionEnd
 ; back mid-chain.
 ;--------------------------------
 Section "-StopDisplayXRProcesses"
+    ; First thing the install does: start this run's install.log (moves the
+    ; previous one aside) with what .onInit found and what is ticked.
+    Call StartInstallLog
     ; #1233: say out loud that this run is a repair, and for what. A
     ; component listed here had an intact registry marker over missing or
     ; zero-filled files, so it is being reinstalled rather than version-skipped.
     ${If} $G_RepairList != ""
         StrCpy $0 $G_RepairList -2      ; drop the trailing ", "
         DetailPrint "Repairing (registry entry present, files missing or damaged): $0"
+        ${BLog} "Repairing (registry entry present, files missing or damaged): $0"
     ${EndIf}
     ; runtime#2075: warn about foreign holders of the runtime DLL, but only
     ; when the runtime sub-installer is actually going to run.
@@ -1151,6 +1283,7 @@ Section "DisplayXR Runtime (required)" SecRuntime
 
     ${If} $G_RuntimeInstalled == 0
         DetailPrint "Installing DisplayXR Runtime..."
+        ${BLog} "DisplayXR Runtime: not installed (or being repaired), installing ${RUNTIME_VER}."
         File "${BUNDLE_STAGE}\${RUNTIME_EXE}"
         StrCpy $G_ChildExe   "${RUNTIME_EXE}"
         StrCpy $G_ChildHuman "DisplayXR Runtime"
@@ -1196,9 +1329,13 @@ Section "DisplayXR Runtime (required)" SecRuntime
         ${If} $R2 != "$R1\DisplayXR_win64.json"
             ${If} $R2 == ""
                 DetailPrint "OpenXR ActiveRuntime was unset - pointing it at DisplayXR."
+                ${BLog} "OpenXR ActiveRuntime: was unset, now points at $R1\DisplayXR_win64.json."
             ${Else}
                 DetailPrint "OpenXR ActiveRuntime pointed at another runtime ($R2) - restoring DisplayXR."
+                ${BLog} "OpenXR ActiveRuntime: pointed at another runtime ($R2), restored to $R1\DisplayXR_win64.json."
             ${EndIf}
+        ${Else}
+            ${BLog} "OpenXR ActiveRuntime: already DisplayXR ($R1\DisplayXR_win64.json); written again."
         ${EndIf}
         WriteRegStr HKLM "Software\Khronos\OpenXR\1" "ActiveRuntime" "$R1\DisplayXR_win64.json"
         WriteRegDWORD HKLM "Software\Khronos\OpenXR\1\AvailableRuntimes" "$R1\DisplayXR_win64.json" 0
@@ -1214,6 +1351,7 @@ Section "DisplayXR Runtime (required)" SecRuntime
         SetRegView 64
     ${Else}
         DetailPrint "WARNING: no DisplayXR InstallPath on record - cannot assert ActiveRuntime."
+        ${BLog} "OpenXR ActiveRuntime: NOT set - no DisplayXR InstallPath (or no DisplayXR_win64.json) on record."
     ${EndIf}
 SectionEnd
 
@@ -1224,6 +1362,7 @@ SectionGroup /e "Workspace" SecGrpWorkspace
         ${If} ${SectionIsSelected} ${SecShell}
             ${If} $G_ShellInstalled == 0
                 DetailPrint "Installing DisplayXR Shell..."
+                ${BLog} "DXR Shell: not installed (or being repaired), installing ${SHELL_VER}."
                 File "${BUNDLE_STAGE}\${SHELL_EXE}"
                 StrCpy $G_ChildExe   "${SHELL_EXE}"
                 StrCpy $G_ChildHuman "DXR Shell"
@@ -1253,6 +1392,7 @@ SectionGroup /e "Workspace" SecGrpWorkspace
         ${If} ${SectionIsSelected} ${SecMcp}
             ${If} $G_McpInstalled == 0
                 DetailPrint "Installing DisplayXR MCP Tools..."
+                ${BLog} "DXR MCP Tools: not installed (or being repaired), installing ${MCP_VER}."
                 File "${BUNDLE_STAGE}\${MCP_EXE}"
                 StrCpy $G_ChildExe   "${MCP_EXE}"
                 StrCpy $G_ChildHuman "DXR MCP Tools"
@@ -1281,14 +1421,20 @@ SectionGroup /e "Vendor plug-ins" SecGrpVendors
     Section "DXR Leia SR Plug-in" SecLeia
         !insertmacro SkipIfRuntimeFailed "DXR Leia SR Plug-in"
         SetOutPath "$INSTDIR"
+        ${IfNot} ${SectionIsSelected} ${SecLeia}
+            ${BLog} "LeiaSR decision: not made - DXR Leia SR Plug-in is not ticked."
+        ${EndIf}
         ${If} ${SectionIsSelected} ${SecLeia}
             Call LeiaSRViaCatalog
             ${If} $0 == "done"
                 DetailPrint "DXR Leia SR Plug-in and the LeiaSR runtime - done (DisplayXR Catalog)."
+                ${BLog} "DXR Leia SR Plug-in: installed with the LeiaSR runtime through the DisplayXR Catalog."
             ${Else}
             DetailPrint "LeiaSR runtime not fetched ($0); installing the embedded DXR Leia SR plug-in."
+            ${BLog} "DXR Leia SR Plug-in: LeiaSR runtime not fetched ($0); using the plug-in installer embedded in this bundle."
             ${If} $G_LeiaInstalled == 0
                 DetailPrint "Installing Leia SR plug-in..."
+                ${BLog} "DXR Leia SR Plug-in: not installed (or being repaired), installing ${LEIA_VER}."
                 File "${BUNDLE_STAGE}\${LEIA_EXE}"
                 StrCpy $G_ChildExe   "${LEIA_EXE}"
                 StrCpy $G_ChildHuman "DXR Leia SR Plug-in"
@@ -1356,6 +1502,7 @@ SectionGroup /e "Vendor plug-ins" SecGrpVendors
             ${EndIf}
             ${If} $G_LeiaConvInstalled == 0
                 DetailPrint "Installing Leia conversion..."
+                ${BLog} "DXR Leia Conversion: not installed (or being repaired), installing ${LEIACONV_VER}."
                 File "${BUNDLE_STAGE}\${LEIACONV_EXE}"
                 StrCpy $G_ChildExe   "${LEIACONV_EXE}"
                 StrCpy $G_ChildHuman "DXR Leia Conversion"
@@ -1392,6 +1539,7 @@ SectionGroup /e "Conversion providers" SecGrpConversion
         ${If} ${SectionIsSelected} ${SecOpenConv}
             ${If} $G_OpenConvInstalled == 0
                 DetailPrint "Installing Open Conversion provider..."
+                ${BLog} "DXR Open Conversion: not installed (or being repaired), installing ${OPENCONV_VER}."
                 File "${BUNDLE_STAGE}\${OPENCONV_EXE}"
                 StrCpy $G_ChildExe   "${OPENCONV_EXE}"
                 StrCpy $G_ChildHuman "DXR Open Conversion"
@@ -1437,6 +1585,7 @@ SectionGroup /e "Demos & samples" SecGrpDemos
         ${If} ${SectionIsSelected} ${SecGauss}
             ${If} $G_GaussInstalled == 0
                 DetailPrint "Installing Gaussian Splat viewer..."
+                ${BLog} "DXR Splat Viewer: not installed (or being repaired), installing ${GAUSS_VER}."
                 File "${BUNDLE_STAGE}\${GAUSS_EXE}"
                 StrCpy $G_ChildExe   "${GAUSS_EXE}"
                 StrCpy $G_ChildHuman "DXR Splat Viewer"
@@ -1466,6 +1615,7 @@ SectionGroup /e "Demos & samples" SecGrpDemos
         ${If} ${SectionIsSelected} ${SecModelViewer}
             ${If} $G_ModelViewerInstalled == 0
                 DetailPrint "Installing 3D Model Viewer..."
+                ${BLog} "DXR Model Viewer: not installed (or being repaired), installing ${MODELVIEWER_VER}."
                 File "${BUNDLE_STAGE}\${MODELVIEWER_EXE}"
                 StrCpy $G_ChildExe   "${MODELVIEWER_EXE}"
                 StrCpy $G_ChildHuman "DXR Model Viewer"
@@ -1495,6 +1645,7 @@ SectionGroup /e "Demos & samples" SecGrpDemos
         ${If} ${SectionIsSelected} ${SecMediaPlayer}
             ${If} $G_MediaPlayerInstalled == 0
                 DetailPrint "Installing Stereo Media Player..."
+                ${BLog} "DXR Media Player: not installed (or being repaired), installing ${MEDIAPLAYER_VER}."
                 File "${BUNDLE_STAGE}\${MEDIAPLAYER_EXE}"
                 StrCpy $G_ChildExe   "${MEDIAPLAYER_EXE}"
                 StrCpy $G_ChildHuman "DXR Media Player"
@@ -1593,6 +1744,7 @@ Section "-FinalizeBundleArp"
         WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\DisplayXRBundle" \
             "LastChildFailure" "$G_ChildFailures"
         DetailPrint "Components that did not install cleanly: $G_ChildFailures"
+        ${BLog} "Recorded as LastChildFailure on the bundle's uninstall key: $G_ChildFailures"
     ${Else}
         DeleteRegValue HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\DisplayXRBundle" \
             "LastChildFailure"
@@ -1645,8 +1797,10 @@ Section "-FinalizeBundleArp"
         ; logon Run key starts it. Non-blocking, mirrors the runtime installer.
         Exec 'explorer.exe "$1\displayxr-service.exe"'
         DetailPrint "DisplayXR Service restarted from $1."
+        ${BLog} "DisplayXR Service: restarted from $1."
     ${Else}
         DetailPrint "displayxr-service.exe not found via Software\DisplayXR\Runtime\InstallPath ($1) — skipping restart."
+        ${BLog} "DisplayXR Service: NOT restarted - displayxr-service.exe not found under InstallPath ($1)."
     ${EndIf}
 
     ; Exit code for unattended callers: 2 = the runtime failed (nothing
@@ -1655,8 +1809,10 @@ Section "-FinalizeBundleArp"
     ; the log and in LastChildFailure.
     ${If} $G_RuntimeFailed == 1
         SetErrorLevel 2
+        StrCpy $G_ExitCode 2
     ${ElseIf} $G_ChildFailures != ""
         SetErrorLevel 3
+        StrCpy $G_ExitCode 3
     ${EndIf}
 
     ; Last, so the file holds every line above it.
@@ -1670,6 +1826,95 @@ SectionEnd
 Function .onInstFailed
     Push "aborted"
     Call WriteInstallLog
+FunctionEnd
+
+;--------------------------------
+; StartInstallLog - begin this run's install.log (see "install.log" above).
+; Called by the first section, so a run cancelled on the wizard pages leaves
+; the previous run's log alone (that run is still the last install). Defined
+; after the sections because it reads their ${Sec*} indices.
+;--------------------------------
+!macro LogBefore Human InstalledVar VerVar SecIdx PinVer
+    ${If} ${InstalledVar} == 1
+        StrCpy $R1 "${VerVar} installed"
+    ${Else}
+        StrCpy $R1 "not installed"
+    ${EndIf}
+    ${If} ${SectionIsSelected} ${SecIdx}
+        StrCpy $R1 "$R1; ticked"
+    ${ElseIf} ${InstalledVar} == 1
+        StrCpy $R1 "$R1; NOT ticked, so it is removed"
+    ${Else}
+        StrCpy $R1 "$R1; not ticked, nothing to do"
+    ${EndIf}
+    ${BLog} "  ${Human}: $R1; bundle pin ${PinVer}."
+!macroend
+
+Function StartInstallLog
+    Push $0
+    Push $1
+    Push $2
+    Push $3
+    Push $4
+    Push $5
+    Push $6
+    Push $R0
+    Push $R1
+
+    StrCpy $G_LogStarted 0
+    CreateDirectory "${BUNDLE_CACHE_DIR}"
+    Delete "${BUNDLE_LOG_PREV_FILE}"
+    Rename "${BUNDLE_LOG_FILE}" "${BUNDLE_LOG_PREV_FILE}"
+    ClearErrors
+    FileOpen $5 "${BUNDLE_LOG_FILE}" w
+    IfErrors sil_done
+    FileClose $5
+    StrCpy $G_LogStarted 1
+
+    ${GetTime} "" "L" $0 $1 $2 $3 $4 $5 $6
+    ${If} ${Silent}
+        StrCpy $R1 "silent install (/S)"
+    ${Else}
+        StrCpy $R1 "interactive install"
+    ${EndIf}
+    ${BLog} "DisplayXR bundle ${BUNDLE_VERSION}: $R1, $2-$1-$0 $4:$5:$6."
+    ${BLog} "This file replaces the log of the previous run, which is kept as install.prev.log."
+    ${BLog} "Installer: $EXEPATH"
+    ${GetParameters} $R0
+    ${If} $R0 == ""
+        StrCpy $R0 "(none)"
+    ${EndIf}
+    ${BLog} "Parameters: $R0"
+    ${BLog} "Components (installed before this run; ticked or not; the version this bundle carries):"
+    !insertmacro LogBefore "DisplayXR Runtime" $G_RuntimeInstalled $G_RuntimeVer ${SecRuntime} "${RUNTIME_VER}"
+    !insertmacro LogBefore "DXR Shell" $G_ShellInstalled $G_ShellVer ${SecShell} "${SHELL_VER}"
+    !insertmacro LogBefore "DXR MCP Tools" $G_McpInstalled $G_McpVer ${SecMcp} "${MCP_VER}"
+    !insertmacro LogBefore "DXR Leia SR Plug-in" $G_LeiaInstalled $G_LeiaVer ${SecLeia} "${LEIA_VER}"
+!ifdef LEIACONV_EXE
+    !insertmacro LogBefore "DXR Leia Conversion" $G_LeiaConvInstalled $G_LeiaConvVer ${SecLeiaConv} "${LEIACONV_VER}"
+!endif
+    !insertmacro LogBefore "DXR Open Conversion" $G_OpenConvInstalled $G_OpenConvVer ${SecOpenConv} "${OPENCONV_VER}"
+    !insertmacro LogBefore "DXR Model Builder" $G_ModelBuilderInstalled $G_ModelBuilderVer ${SecModelBuilder} "${MODELBUILDER_VER} (downloaded when ticked)"
+    !insertmacro LogBefore "DXR Splat Viewer" $G_GaussInstalled $G_GaussVer ${SecGauss} "${GAUSS_VER}"
+    !insertmacro LogBefore "DXR Model Viewer" $G_ModelViewerInstalled $G_ModelViewerVer ${SecModelViewer} "${MODELVIEWER_VER}"
+    !insertmacro LogBefore "DXR Media Player" $G_MediaPlayerInstalled $G_MediaPlayerVer ${SecMediaPlayer} "${MEDIAPLAYER_VER}"
+    !insertmacro LogBefore "DXR Avatar" $G_AvatarInstalled $G_AvatarVer ${SecAvatar} "${AVATAR_VER} (downloaded when ticked)"
+    !insertmacro LogBefore "DXR EarthView" $G_EarthViewInstalled $G_EarthViewVer ${SecEarthView} "${EARTHVIEW_VER} (downloaded when ticked)"
+    ${If} $G_RepairList != ""
+        StrCpy $R1 $G_RepairList -2      ; drop the trailing ", "
+        ${BLog} "Registry entry present but files missing or damaged (reinstalled when ticked): $R1"
+    ${EndIf}
+
+  sil_done:
+    Pop $R1
+    Pop $R0
+    Pop $6
+    Pop $5
+    Pop $4
+    Pop $3
+    Pop $2
+    Pop $1
+    Pop $0
 FunctionEnd
 
 ;--------------------------------
@@ -1718,6 +1963,8 @@ Function .onInit
     StrCpy $G_EarthViewVer     ""
     StrCpy $G_ModelBuilderVer  ""
     StrCpy $G_CatOffline       0
+    StrCpy $G_LogStarted       0
+    StrCpy $G_ExitCode         0
 
     ; ProbeContent's scanner: one run over every ScanContent=1 component
     ; (keep this list in step with the DetectComponent calls below).
