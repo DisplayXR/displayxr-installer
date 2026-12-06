@@ -144,6 +144,7 @@ jobs:
           set_pin MODELVIEWER_TAG modelviewer_demo
           set_pin EARTHVIEW_TAG   earthview_demo
           set_pin MEDIAPLAYER_TAG mediaplayer_demo
+          set_pin CAMERA_TAG      camera_app
           [ "$fail" -eq 0 ] || exit 1
 
           RT=$(pin runtime)
@@ -208,7 +209,7 @@ jobs:
           rm -rf "$lic"
           ls -l "_bundle/$BUNDLE/licenses"
 
-      - name: Download the runtime, the browser and the five demos
+      - name: Download the runtime, the browser, the five demos and the camera app
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -254,6 +255,14 @@ jobs:
             echo "-- $repo @ $tag  ($pat)"
             gh release download "$tag" -R "DisplayXR/$repo" -D "$b/apks/3-demos" --clobber -p "$pat"
           done
+
+          # The camera app. It rides in apks/3-demos with the other apps that need the
+          # runtime installed first: every harness script sweeps that folder already, in
+          # the right place in the order. Named by its full asset pattern, so a second
+          # APK on that release cannot slip in.
+          echo "-- displayxr-camera @ $CAMERA_TAG"
+          gh release download "$CAMERA_TAG" -R DisplayXR/displayxr-camera -D "$b/apks/3-demos" --clobber \
+             -p 'DisplayXR-Camera-*-android-arm64.apk'
           find "$b/apks" -type f | sort
 
       - name: Every glob resolved to exactly one APK
@@ -274,10 +283,11 @@ jobs:
           for g in DisplayXRAvatar DisplayXRGaussianSplat DisplayXRModelViewer DisplayXREarthView DisplayXRMediaPlayer; do
             one "apks/3-demos/$g-*.apk"
           done
-          # Nine, and only nine. A stray tenth APK (e.g. the sim-display runtime landing in
+          one 'apks/3-demos/DisplayXR-Camera-*-android-arm64.apk'
+          # Ten, and only ten. A stray eleventh APK (e.g. the sim-display runtime landing in
           # the runtime slot) would be installed by the harness without comment.
           n=$(find apks -name '*.apk' | wc -l | tr -d ' ')
-          [ "$n" = 9 ] || { echo "::error::bundle holds $n APKs, expected 9"; find apks -name '*.apk' | sort | sed 's/^/      /'; fail=1; }
+          [ "$n" = 10 ] || { echo "::error::bundle holds $n APKs, expected 10"; find apks -name '*.apk' | sort | sed 's/^/      /'; fail=1; }
           [ "$fail" -eq 0 ] || exit 1
 
       # ---------------------------------------------------------------------------
@@ -335,7 +345,7 @@ jobs:
           # Top level of the bundle folder, beside INSTALL.md: it is the easiest route.
           # NOT under apks/ — every harness script sweeps apks/*/*.apk, and an installer
           # APK there would be installed by install-from-computer.sh as if it were part
-          # of the stack (and break the nine-APK count the gates assert).
+          # of the stack (and break the ten-APK count the gates assert).
           cp "$A" "$b/$OUT"
           mkdir -p _installer
           cp "$A" "_installer/$OUT"
@@ -538,6 +548,7 @@ jobs:
               *DisplayXRModelViewer-*)       echo "DisplayXR/displayxr-demo-modelviewer|$MODELVIEWER_TAG" ;;
               *DisplayXREarthView-*)         echo "DisplayXR/displayxr-demo-earthview|$EARTHVIEW_TAG" ;;
               *DisplayXRMediaPlayer-*)       echo "DisplayXR/displayxr-demo-mediaplayer|$MEDIAPLAYER_TAG" ;;
+              *DisplayXR-Camera-*)           echo "DisplayXR/displayxr-camera|$CAMERA_TAG" ;;
               *) echo "?|?" ;;
             esac
           }
@@ -626,7 +637,7 @@ jobs:
             echo "tablet, tap it, and it downloads the two display services from updates.displayxr.org"
             echo "(the same pinned CNSDK $CNSDK_TAG as \`apks/1-cnsdk-services/\`; size, sha256 and vendor"
             echo "signing certificate checked on the tablet), installs them first, then the pinned runtime,"
-            echo "demos and browser from their public releases. Reboot when it says so. It is the same"
+            echo "demos, camera app and browser from their public releases. Reboot when it says so. It is the same"
             echo "APK every public DisplayXR release carries."
             echo
             echo "| file | package | version | sha256 | size | built from |"
@@ -650,7 +661,7 @@ jobs:
           # A half-written MANIFEST looks plausible and documents a bundle that is not this
           # one, so prove it is complete rather than assuming the generator ran to the end.
           rows=$(grep -c '^| `apks/' MANIFEST.md || true)
-          [ "$rows" = 9 ] || { echo "::error::MANIFEST.md lists $rows APKs, expected 9 — generation stopped early"; exit 1; }
+          [ "$rows" = 10 ] || { echo "::error::MANIFEST.md lists $rows APKs, expected 10 — generation stopped early"; exit 1; }
           grep -q 'NOT hardware-verified' MANIFEST.md || { echo "::error::MANIFEST.md lost its verification caveat"; exit 1; }
           grep -q "^| \`$INSTALLER_APK\` | \`com.displayxr.installer\`" MANIFEST.md || { echo "::error::MANIFEST.md has no row for $INSTALLER_APK"; exit 1; }
           for f in LICENSE-3RD-PARTY.txt LICENSE.txt ZMQ.AUTHORS.txt SIMDJSON.AUTHORS.txt; do
