@@ -72,7 +72,7 @@ Open a file manager on the tablet and tap each APK **in this order**:
 | 1 | `apks/1-cnsdk-services/` | device-service — **the important one**, see below |
 | 2 | `apks/1-cnsdk-services/` | headTracking-service |
 | 3 | `apks/2-displayxr-runtime/` | the OpenXR runtime |
-| 4 | `apks/3-demos/` | any or all demos |
+| 4 | `apks/3-demos/` | any or all demos, and the camera app |
 | 5 | `apks/4-browser/` | the browser |
 
 Android will ask permission to install from unknown sources — allow it for your file

@@ -164,6 +164,20 @@ object Catalog {
             optIn = true,
             assetMatch = ANY_APK,
         ),
+        // The camera app: part of the default set (David, 2026-12-06). It takes 3D
+        // photos and video with the device's stereo camera pair, so it is only
+        // useful on a device that has one; it is installed everywhere all the same,
+        // because nothing here can tell cheaply which devices do. Its versionName
+        // is the git tag verbatim ("v0.1.0"); [Versions.same] strips the prefix on
+        // both sides, so the comparison holds either way.
+        Component(
+            id = "camera",
+            displayName = "DXR Camera",
+            repo = "DisplayXR/displayxr-camera",
+            pinField = "camera_app",
+            packageName = "com.displayxr.camera",
+            assetMatch = ANY_APK,
+        ),
         Component(
             id = "browser",
             displayName = "DXR Browser",

@@ -67,6 +67,20 @@ class CatalogTest {
     }
 
     @Test
+    fun `the camera app picks its one apk`() {
+        // displayxr-camera v0.1.0: the release's only asset.
+        val assets = listOf("DisplayXR-Camera-0.1.0-android-arm64.apk")
+        assertEquals(assets, pick("camera", assets))
+    }
+
+    /** The camera app's versionName is its git tag verbatim, leading v included. */
+    @Test
+    fun `a versionName that carries the tag prefix still equals its pin`() {
+        assertTrue(Versions.same("v0.1.0", "v0.1.0"))
+        assertEquals(0, Versions.compare("v0.1.0", "v0.1.0"))
+    }
+
+    @Test
     fun `a release with no android asset matches nothing, so it is reported and not guessed at`() {
         val desktopOnly = listOf("DisplayXRMediaPlayer-1.9.10.pkg", "DisplayXRMediaPlayerSetup-1.9.10.exe")
         assertTrue(pick("mediaplayer", desktopOnly).isEmpty())
@@ -86,9 +100,9 @@ class CatalogTest {
         assertEquals(listOf("earthview", "avatar", "browser"), Catalog.COMPONENTS.filter { it.optIn }.map { it.id })
         assertEquals(Catalog.COMPONENTS.filter { it.optIn }, Catalog.OPT_IN)
         assertEquals("runtime", Catalog.COMPONENTS.first().id)
-        // The other three demos stay in the default set.
+        // The other three demos and the camera app stay in the default set.
         assertEquals(
-            listOf("modelviewer", "mediaplayer", "gaussiansplat"),
+            listOf("modelviewer", "mediaplayer", "gaussiansplat", "camera"),
             Catalog.COMPONENTS.filter { !it.optIn && it.id != "runtime" }.map { it.id },
         )
     }
