@@ -11,7 +11,7 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Not requested: QUERY_ALL_PACKAGES. It is a restricted permission and we
-         only ever ask about nine known packages, which <queries> covers. Without
+         only ever ask about ten known packages, which <queries> covers. Without
          these entries getPackageInfo() throws NameNotFoundException on API 30+
          even for installed apps, and every row would read "not installed".
 
@@ -32,6 +32,7 @@
         <package android:name="com.displayxr.gausssplat_vk_android" />
         <package android:name="com.displayxr.earthview_vk_android" />
         <package android:name="com.displayxr.avatar_vk_android" />
+        <package android:name="com.displayxr.camera" />
         <package android:name="org.chromium.chrome" />
     </queries>
 

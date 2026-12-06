@@ -15,7 +15,8 @@
 #     install, dropped by uninstall+install. Without it, see-through apps render on
 #     a BLACK background while 3D and weaving keep working, so it looks like a
 #     content bug.
-#   * grants CAMERA to GaussianSplat and Avatar, or they open on a consent dialog.
+#   * grants CAMERA to GaussianSplat, Avatar and the camera app (where they declare
+#     it), or they open on a consent dialog.
 #   * enables the browser's inline-3D flag (see the browser note below).
 set -u
 
@@ -146,7 +147,7 @@ if adb shell pm path "$RUNTIME_PKG" >/dev/null 2>&1; then
         && echo "  SYSTEM_ALERT_WINDOW -> $RUNTIME_PKG  OK" \
         || echo "  WARN: SYSTEM_ALERT_WINDOW not granted; see-through apps will show a BLACK background."
 fi
-for pkg in com.displayxr.gausssplat_vk_android com.displayxr.avatar_vk_android; do
+for pkg in com.displayxr.gausssplat_vk_android com.displayxr.avatar_vk_android com.displayxr.camera; do
     adb shell pm path "$pkg" >/dev/null 2>&1 || continue
     adb shell pm grant "$pkg" android.permission.CAMERA >/dev/null 2>&1 || true
     adb shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
