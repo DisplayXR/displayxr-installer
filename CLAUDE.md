@@ -138,7 +138,16 @@ check verifies the wiring in **both** states. Things that are load-bearing:
   loop, or apt refuses the component over an installed older plug-in.
 - **User-facing text** says "DXR Leia Conversion" and "the Leia conversion runtime"; the vendor's
   technology name stays out of the installer UI and the Linux bundle's scripts (coverage check).
-- The bundle never installs the vendor's conversion runtime. macOS has no build of the component.
+- The bundle never EMBEDS the vendor's conversion runtime. On Windows (David, 2026-12-07) it
+  fetches it through the catalog, the same way and under the same rule as the LeiaSR runtime:
+  `LeiaConvRuntimeViaCatalog` runs after the component's own install and calls
+  `dxr-get ensure-for leia-conversion` (never `install`: that verb does nothing when the
+  component is already at the catalog's version, missing runtime or not; found by a box test)
+  only when the catalog reports a Leia SR display
+  (`leia-sr` `detected: high`) AND the `leia-conversion` item's "Leia conversion runtime"
+  prerequisite unmet AND installable. A present runtime is never touched; a failure leaves the
+  component installed and is said once (`/SD IDOK`). Linux still installs it separately. macOS has
+  no build of the component.
 
 Full design rationale:
 [`displayxr-runtime/docs/specs/runtime/versions-json-autobump.md`](https://github.com/DisplayXR/displayxr-runtime/blob/main/docs/specs/runtime/versions-json-autobump.md).
