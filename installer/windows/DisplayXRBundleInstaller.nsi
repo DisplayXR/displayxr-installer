@@ -879,6 +879,123 @@ Function LeiaSRViaCatalog
     Pop $1
 FunctionEnd
 
+!ifdef LEIACONV_EXE
+;--------------------------------
+; LeiaConvRuntimeViaCatalog: on a PC with a Leia SR display and no Leia
+; conversion runtime, install it through the DisplayXR Catalog. The runtime is an
+; external prerequisite of the catalog's `leia-conversion` item (fetched from the
+; display maker's official download, size/SHA-256/Authenticode checked, installed
+; under its own licence). The verb is `dxr-get ensure-for leia-conversion`: it
+; installs what the item NEEDS and not the item, which is what an installer that
+; has just laid the component down wants. `install leia-conversion` is the wrong
+; verb here: it does nothing at all when the component is already at the
+; catalog's version, missing runtime or not.
+;
+; Called AFTER the section has installed (or repaired) the component it embeds,
+; so the registration is already right and a failure here leaves the bundle's
+; own result untouched: DXR Leia Conversion is installed either way, and
+; conversion falls back to the next provider until the runtime is there.
+;
+; Same rule as LeiaSRViaCatalog: nothing is downloaded without a detected Leia
+; display. The decision is the catalog's `detected: high` (EDID match) on the
+; leia-sr item AND the leia-conversion item's 'Leia conversion runtime'
+; prerequisite reading unmet AND installable. A present conversion runtime, any
+; build, is never touched here (~270 MB).
+;
+; Out: $0 = "done" when the catalog installed the conversion runtime; otherwise
+;      the reason it did not, for the log.
+;--------------------------------
+Var G_LeiaConvRtDecision
+
+Function LeiaConvRuntimeViaCatalog
+    Push $1
+    Push $2
+    Push $3
+    Push $R1
+    Push $R2
+    Push $R3
+    Push $R4
+    ReadRegStr $R1 HKLM "Software\DisplayXR\Runtime" "InstallPath"
+    ${If} $R1 == ""
+    ${OrIfNot} ${FileExists} "$R1\dxr-get.exe"
+        StrCpy $0 "no dxr-get"
+        ${BLog} "Leia conversion runtime decision: not made - the installed DisplayXR Runtime has no dxr-get.exe to ask the catalog with."
+        Goto lcr_out
+    ${EndIf}
+    ${If} $G_CatOffline == 1
+        StrCpy $0 "offline"
+        ${BLog} "Leia conversion runtime decision: not made - the DisplayXR Catalog could not be reached earlier in this run."
+        Goto lcr_out
+    ${EndIf}
+    StrCpy $3 "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
+    ${IfNot} ${FileExists} $3
+        StrCpy $3 "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
+    ${EndIf}
+    nsExec::ExecToStack /TIMEOUT=120000 `"$3" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$ErrorActionPreference='SilentlyContinue'; $$j = (& '$R1\dxr-get.exe' list --json --no-runtime 2>$$null | Out-String) | ConvertFrom-Json; $$rows = if ($$j.items) { $$j.items } else { $$j }; $$s = $$rows | Where-Object { $$_.id -eq 'leia-sr' } | Select-Object -First 1; $$i = $$rows | Where-Object { $$_.id -eq 'leia-conversion' } | Select-Object -First 1; $$p = $$i.prerequisites | Where-Object { $$_.name -eq 'Leia conversion runtime' } | Select-Object -First 1; $$d = if (-not $$i) { 'noitem' } elseif ($$s.detected -ne 'high') { 'nodisplay' } elseif (-not $$p) { 'noprereq' } elseif ($$p.met) { 'present' } elseif (-not $$p.installable) { 'notinstallable' } else { 'fetch' }; $$d + '|' + [string]$$s.detected + '|' + [string]$$p.met + '|' + [string]$$p.installable"`
+    Pop $1
+    Pop $2
+    ; $2 = "<decision>|<leia-sr detected>|<prereq met>|<prereq installable>"
+    ; plus a trailing newline. The last three are only for the log.
+    ${WordReplace} "$2" "$\r" "" "+" $2
+    ${WordReplace} "$2" "$\n" "" "+" $2
+    !insertmacro LsrField $2 1 $G_LeiaConvRtDecision
+    !insertmacro LsrField $2 2 $R2
+    !insertmacro LsrField $2 3 $R3
+    !insertmacro LsrField $2 4 $R4
+    ${If} $R2 == ""
+        StrCpy $R2 "(none)"
+    ${EndIf}
+    ${BLog} "Leia conversion runtime: Leia SR display detection = $R2, prerequisite met = $R3, installable by the catalog = $R4 (the leia-conversion item's 'Leia conversion runtime' prerequisite, as dxr-get detects it)."
+    ${If} $G_LeiaConvRtDecision == "fetch"
+        StrCpy $R2 "a Leia SR display is connected and the Leia conversion runtime is missing"
+    ${ElseIf} $G_LeiaConvRtDecision == "nodisplay"
+        StrCpy $R2 "no Leia SR display was detected with high confidence, so the Leia conversion runtime is not downloaded"
+    ${ElseIf} $G_LeiaConvRtDecision == "present"
+        StrCpy $R2 "the Leia conversion runtime is already installed and is left as it is"
+    ${ElseIf} $G_LeiaConvRtDecision == "notinstallable"
+        StrCpy $R2 "the Leia conversion runtime is missing and the catalog cannot install it on this PC"
+    ${ElseIf} $G_LeiaConvRtDecision == "noprereq"
+        StrCpy $R2 "the catalog's leia-conversion item names no Leia conversion runtime prerequisite"
+    ${ElseIf} $G_LeiaConvRtDecision == "noitem"
+        StrCpy $R2 "the catalog has no leia-conversion item"
+    ${Else}
+        StrCpy $R2 "the catalog listing gave no answer (PowerShell exit $1, output '$2')"
+    ${EndIf}
+    ${BLog} "Leia conversion runtime decision: $G_LeiaConvRtDecision - $R2."
+    ${If} $1 != 0
+    ${OrIf} $G_LeiaConvRtDecision != "fetch"
+        StrCpy $0 "catalog says: $G_LeiaConvRtDecision (exit $1)"
+        Goto lcr_out
+    ${EndIf}
+
+    StrCpy $G_ChildRan 1
+    DetailPrint "A Leia SR display is connected and the Leia conversion runtime is missing: installing it from the DisplayXR Catalog (dxr-get ensure-for leia-conversion)..."
+    ${BLog} "Leia conversion runtime: running $\"$R1\dxr-get.exe$\" ensure-for leia-conversion --yes --no-runtime --no-start-service"
+    nsExec::ExecToLog /TIMEOUT=900000 '"$R1\dxr-get.exe" ensure-for leia-conversion --yes --no-runtime --no-start-service'
+    Pop $1
+    ${BLog} "Leia conversion runtime: dxr-get ensure-for leia-conversion exit code $1."
+    ${If} $1 == 0
+        StrCpy $0 "done"
+    ${Else}
+        ${If} $1 == 10
+        ${OrIf} $1 == 11
+            StrCpy $G_CatOffline 1
+        ${EndIf}
+        StrCpy $0 "dxr-get ensure-for leia-conversion reported $1"
+        MessageBox MB_OK|MB_ICONEXCLAMATION "The Leia conversion runtime for your 3D display could not be installed (dxr-get exit $1). DXR Leia Conversion is still installed; it converts once the Leia conversion runtime is there, and until then another conversion provider is used.$\n$\nTo add it later: run this installer again when you are online." /SD IDOK
+    ${EndIf}
+
+  lcr_out:
+    Pop $R4
+    Pop $R3
+    Pop $R2
+    Pop $R1
+    Pop $3
+    Pop $2
+    Pop $1
+FunctionEnd
+!endif
+
 ;--------------------------------
 ; CatalogDemoSection — the body of an optional component that is downloaded,
 ; not embedded (the two optional demos and the model builder). Same
@@ -1498,7 +1615,9 @@ SectionGroup /e "Vendor plug-ins" SecGrpVendors
     ; A sub-choice of the plug-in: it is only useful where the plug-in is, so
     ; .onSelChange keeps it unchecked whenever "DXR Leia SR Plug-in" is unchecked.
     ; It needs the Leia conversion runtime, which the display maker ships with
-    ; its own installer; the bundle never installs or looks for that.
+    ; its own installer. The bundle does not embed that; on a PC with a Leia SR
+    ; display and no conversion runtime it asks the DisplayXR Catalog to install
+    ; it (LeiaConvRuntimeViaCatalog, below the component's own install).
     ;
     ; The child accepts /NOSTART (it never starts anything) and is passed it
     ; like every child that could.
@@ -1539,6 +1658,18 @@ SectionGroup /e "Vendor plug-ins" SecGrpVendors
                 Delete "$INSTDIR\${LEIACONV_EXE}"
             ${Else}
                 !insertmacro UpgradeOrSkip $G_LeiaConvVer "${LEIACONV_VER}" "${LEIACONV_EXE}" "DXR Leia Conversion" "/NOSTART" 0
+            ${EndIf}
+            ; The component is in place and registered. Its runtime is the
+            ; display maker's: fetched through the catalog when a Leia SR
+            ; display is connected and the runtime is missing, left alone
+            ; everywhere else.
+            Call LeiaConvRuntimeViaCatalog
+            ${If} $0 == "done"
+                DetailPrint "Leia conversion runtime - done (DisplayXR Catalog)."
+                ${BLog} "DXR Leia Conversion: the Leia conversion runtime was installed through the DisplayXR Catalog."
+            ${Else}
+                DetailPrint "Leia conversion runtime not fetched ($0)."
+                ${BLog} "DXR Leia Conversion: the Leia conversion runtime was not fetched ($0)."
             ${EndIf}
         ${ElseIf} $G_LeiaConvInstalled == 1
             DetailPrint "Removing Leia conversion..."
@@ -2161,7 +2292,7 @@ LangString DESC_SecMcp     ${LANG_ENGLISH} "Claude / AI control adapter for Disp
 LangString DESC_SecModelBuilder ${LANG_ENGLISH} "Research preview, non-commercial use only. A tool that builds research-only 2D-to-3D models on this PC from their official files when you ask for one; it builds nothing by itself. Optional: downloaded from the DisplayXR Catalog when ticked (needs an internet connection)."
 LangString DESC_SecOpenConv ${LANG_ENGLISH} "Open-model 2D-to-3D conversion provider: depth from images and video on ONNX Runtime/DirectML, for displays without a vendor conversion module. Models download on first use."
 !ifdef LEIACONV_EXE
-LangString DESC_SecLeiaConv ${LANG_ENGLISH} "2D-to-3D conversion from the display maker. Needs the Leia conversion runtime, installed separately."
+LangString DESC_SecLeiaConv ${LANG_ENGLISH} "2D-to-3D conversion from the display maker. Needs the Leia conversion runtime: downloaded from the DisplayXR Catalog when a Leia SR display is connected and it is missing, under the display maker's own licence."
 !endif
 LangString DESC_SecLeia    ${LANG_ENGLISH} "Display processor plug-in for Leia SR 3D monitors. Safe to install on any PC: it stays inactive until the monitor's own platform software is installed (before or after DisplayXR)."
 LangString DESC_SecGauss   ${LANG_ENGLISH} "Sample 3D scene viewer (Gaussian splatting renderer). Standalone DisplayXR app."
