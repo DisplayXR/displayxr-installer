@@ -915,6 +915,7 @@ Function LeiaConvRuntimeViaCatalog
     Push $R2
     Push $R3
     Push $R4
+    Push $R5
     ReadRegStr $R1 HKLM "Software\DisplayXR\Runtime" "InstallPath"
     ${If} $R1 == ""
     ${OrIfNot} ${FileExists} "$R1\dxr-get.exe"
@@ -931,27 +932,36 @@ Function LeiaConvRuntimeViaCatalog
     ${IfNot} ${FileExists} $3
         StrCpy $3 "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
     ${EndIf}
-    nsExec::ExecToStack /TIMEOUT=120000 `"$3" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$ErrorActionPreference='SilentlyContinue'; $$j = (& '$R1\dxr-get.exe' list --json --no-runtime 2>$$null | Out-String) | ConvertFrom-Json; $$rows = if ($$j.items) { $$j.items } else { $$j }; $$s = $$rows | Where-Object { $$_.id -eq 'leia-sr' } | Select-Object -First 1; $$i = $$rows | Where-Object { $$_.id -eq 'leia-conversion' } | Select-Object -First 1; $$p = $$i.prerequisites | Where-Object { $$_.name -eq 'Leia conversion runtime' } | Select-Object -First 1; $$d = if (-not $$i) { 'noitem' } elseif ($$s.detected -ne 'high') { 'nodisplay' } elseif (-not $$p) { 'noprereq' } elseif ($$p.met) { 'present' } elseif (-not $$p.installable) { 'notinstallable' } else { 'fetch' }; $$d + '|' + [string]$$s.detected + '|' + [string]$$p.met + '|' + [string]$$p.installable"`
+    nsExec::ExecToStack /TIMEOUT=120000 `"$3" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$ErrorActionPreference='SilentlyContinue'; $$j = (& '$R1\dxr-get.exe' list --json --no-runtime 2>$$null | Out-String) | ConvertFrom-Json; $$rows = if ($$j.items) { $$j.items } else { $$j }; $$s = $$rows | Where-Object { $$_.id -eq 'leia-sr' } | Select-Object -First 1; $$i = $$rows | Where-Object { $$_.id -eq 'leia-conversion' } | Select-Object -First 1; $$p = $$i.prerequisites | Where-Object { $$_.name -eq 'Leia conversion runtime' } | Select-Object -First 1; $$d = if (-not $$i) { 'noitem' } elseif ($$s.detected -ne 'high') { 'nodisplay' } elseif (-not $$p) { 'noprereq' } elseif ($$p.met) { 'present' } elseif (-not $$p.installable) { 'notinstallable' } else { 'fetch' }; $$d + '|' + [string]$$s.detected + '|' + [string]$$p.met + '|' + [string]$$p.installable + '|' + [string]$$p.action"`
     Pop $1
     Pop $2
-    ; $2 = "<decision>|<leia-sr detected>|<prereq met>|<prereq installable>"
-    ; plus a trailing newline. The last three are only for the log.
+    ; $2 = "<decision>|<leia-sr detected>|<prereq met>|<prereq installable>|
+    ; <prereq action>" plus a trailing newline. The last four are only for the
+    ; log. The action is dxr-get's own word for what an install would do with
+    ; the runtime: install, none, update, or keep (present, and held by the
+    ; KeepExistingPrerequisites marker).
     ${WordReplace} "$2" "$\r" "" "+" $2
     ${WordReplace} "$2" "$\n" "" "+" $2
     !insertmacro LsrField $2 1 $G_LeiaConvRtDecision
     !insertmacro LsrField $2 2 $R2
     !insertmacro LsrField $2 3 $R3
     !insertmacro LsrField $2 4 $R4
+    !insertmacro LsrField $2 5 $R5
     ${If} $R2 == ""
         StrCpy $R2 "(none)"
     ${EndIf}
-    ${BLog} "Leia conversion runtime: Leia SR display detection = $R2, prerequisite met = $R3, installable by the catalog = $R4 (the leia-conversion item's 'Leia conversion runtime' prerequisite, as dxr-get detects it)."
+    ${BLog} "Leia conversion runtime: Leia SR display detection = $R2, prerequisite met = $R3, installable by the catalog = $R4, catalog action = $R5 (the leia-conversion item's 'Leia conversion runtime' prerequisite, as dxr-get detects it)."
     ${If} $G_LeiaConvRtDecision == "fetch"
         StrCpy $R2 "a Leia SR display is connected and the Leia conversion runtime is missing"
     ${ElseIf} $G_LeiaConvRtDecision == "nodisplay"
         StrCpy $R2 "no Leia SR display was detected with high confidence, so the Leia conversion runtime is not downloaded"
     ${ElseIf} $G_LeiaConvRtDecision == "present"
         StrCpy $R2 "the Leia conversion runtime is already installed and is left as it is"
+        ${If} $R5 == "keep"
+            StrCpy $R2 "$R2 (kept by the KeepExistingPrerequisites marker)"
+        ${ElseIf} $R5 == "update"
+            StrCpy $R2 "$R2 (the catalog would replace this copy; the bundle never does)"
+        ${EndIf}
     ${ElseIf} $G_LeiaConvRtDecision == "notinstallable"
         StrCpy $R2 "the Leia conversion runtime is missing and the catalog cannot install it on this PC"
     ${ElseIf} $G_LeiaConvRtDecision == "noprereq"
@@ -986,6 +996,7 @@ Function LeiaConvRuntimeViaCatalog
     ${EndIf}
 
   lcr_out:
+    Pop $R5
     Pop $R4
     Pop $R3
     Pop $R2
