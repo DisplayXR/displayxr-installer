@@ -764,10 +764,15 @@ FunctionEnd
 ; the Leia SR plug-in through the DisplayXR Catalog, which installs the LeiaSR
 ; runtime first (an external prerequisite of the catalog's `leia-sr` item, fetched
 ; from the display maker's official download, size/SHA-256/Authenticode checked,
-; installed /S /SOURCE=displayxr). Everywhere else, and whenever this cannot run
+; installed /S /SOURCE=displayxr). It runs `dxr-get ensure-for leia-sr` first and
+; `install leia-sr` second: `install` alone does nothing at all when the plug-in is
+; already at the catalog's version, missing LeiaSR or not, and still exits 0 (the
+; trap LeiaConvRuntimeViaCatalog met with leia-conversion). `ensure-for` installs
+; what the item NEEDS (the LeiaSR runtime); `install` then brings the plug-in to
+; the catalog's version, a no-op when it already is. Everywhere else, and whenever this cannot run
 ; (no dxr-get, offline, a failure), the section installs the plug-in it embeds,
 ; exactly as before. The bundle ticks the plug-in on EVERY PC, so this must never
-; fetch LeiaSR (~330 MB, system services) without a detected Leia display: the
+; fetch LeiaSR (~270 MB, system services) without a detected Leia display: the
 ; decision is the catalog's own `detected: high` (EDID match) for leia-sr AND its
 ; LeiaSR prerequisite reading unmet AND installable. A present LeiaSR, any version,
 ; is never touched here.
@@ -853,21 +858,33 @@ Function LeiaSRViaCatalog
     ${EndIf}
 
     StrCpy $G_ChildRan 1
-    DetailPrint "A Leia SR display is connected and the LeiaSR runtime is missing: installing the Leia SR plug-in and the LeiaSR runtime from the DisplayXR Catalog (dxr-get install leia-sr)..."
+    DetailPrint "A Leia SR display is connected and the LeiaSR runtime is missing: installing the LeiaSR runtime from the DisplayXR Catalog (dxr-get ensure-for leia-sr)..."
+    ${BLog} "LeiaSR runtime: running $\"$R1\dxr-get.exe$\" ensure-for leia-sr --yes --no-runtime --no-start-service"
+    nsExec::ExecToLog /TIMEOUT=900000 '"$R1\dxr-get.exe" ensure-for leia-sr --yes --no-runtime --no-start-service'
+    Pop $1
+    ${BLog} "LeiaSR runtime: dxr-get ensure-for leia-sr exit code $1."
+    ${If} $1 != 0
+        StrCpy $R2 "ensure-for"
+        Goto lsr_failed
+    ${EndIf}
+    DetailPrint "Bringing the Leia SR plug-in to the DisplayXR Catalog's version (dxr-get install leia-sr)..."
     ${BLog} "DXR Leia SR Plug-in: running $\"$R1\dxr-get.exe$\" install leia-sr --yes --no-runtime --no-start-service"
     nsExec::ExecToLog /TIMEOUT=600000 '"$R1\dxr-get.exe" install leia-sr --yes --no-runtime --no-start-service'
     Pop $1
     ${BLog} "DXR Leia SR Plug-in: dxr-get install leia-sr exit code $1."
     ${If} $1 == 0
         StrCpy $0 "done"
-    ${Else}
-        ${If} $1 == 10
-        ${OrIf} $1 == 11
-            StrCpy $G_CatOffline 1
-        ${EndIf}
-        StrCpy $0 "dxr-get install leia-sr reported $1"
-        MessageBox MB_OK|MB_ICONEXCLAMATION "The LeiaSR runtime for your 3D display could not be installed (dxr-get exit $1). The DXR Leia SR plug-in is still installed; 3D starts once the LeiaSR runtime is there.$\n$\nTo add it later: run this installer again when you are online, or install DXR Leia SR Plug-in from the DisplayXR Dashboard (Components), or run:$\n$\n    displayxr-cli catalog install leia-sr" /SD IDOK
+        Goto lsr_out
     ${EndIf}
+    StrCpy $R2 "install"
+
+  lsr_failed:
+    ${If} $1 == 10
+    ${OrIf} $1 == 11
+        StrCpy $G_CatOffline 1
+    ${EndIf}
+    StrCpy $0 "dxr-get $R2 leia-sr reported $1"
+    MessageBox MB_OK|MB_ICONEXCLAMATION "The LeiaSR runtime for your 3D display could not be installed (dxr-get $R2 exit $1). The DXR Leia SR plug-in is still installed; 3D starts once the LeiaSR runtime is there.$\n$\nTo add it later: connect the display and run this installer again when you are online, or run, from an administrator terminal:$\n$\n    $\"$R1\dxr-get.exe$\" ensure-for leia-sr --yes --no-runtime" /SD IDOK
 
   lsr_out:
     Pop $R4
