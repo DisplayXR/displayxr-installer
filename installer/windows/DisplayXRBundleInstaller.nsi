@@ -201,6 +201,8 @@ ShowUninstDetails show
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_LICENSE "${BUNDLE_STAGE}\LICENSE"
 !insertmacro MUI_PAGE_COMPONENTS
+; Install page: the logo band (InstFilesShowLogo, see "Component logos").
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW InstFilesShowLogo
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 
@@ -504,6 +506,178 @@ FunctionEnd
         Return
     ${EndIf}
 !macroend
+
+;--------------------------------
+; Component logos (runtime#284, 2026-12-09) -- while a component installs, the
+; install page shows its logo and name in a band above the progress bar:
+;
+;   +--------+  DXR Shell                      <- bold, 10 pt
+;   |  logo  |  Execute: ...ShellSetup.exe /S  <- NSIS status line (moved)
+;   +--------+  [=========progress=========]   <- NSIS progress bar (moved)
+;   [ details list, full width, below the band                       ]
+;
+; The neutral DisplayXR logo shows before the first component and from
+; -FinalizeBundleArp on. Each section switches the logo when it acts
+; (installs, updates, checks, or removes); a section that does nothing leaves
+; the previous one up, so skipped rows do not flicker.
+;
+; Why a control on the InstFiles page and not AddBrandingImage /
+; SetBrandingImage: AddBrandingImage grows the OUTER MUI2 window by the image
+; size on one side, on every page (welcome/finish included), and pushes the
+; MUI2 header and buttons around; SetBrandingImage /IMGID can only reach
+; controls of that outer window. A static control created on the InstFiles
+; page itself, by the page's SHOW callback, keeps every other page untouched.
+;
+; Geometry is in dialog units (the page is 300x140 DLU, NSIS modern.exe
+; dialog 106) and mapped with MapDialogRect, so it follows the dialog font.
+; The bitmaps are LOGO_PX = 72 px squares, pre-flattened onto the page colour
+; (COLOR_BTNFACE, 240,240,240) by scripts/make_logo_bmps.py from the source
+; PNGs in assets/logos/; the static is SS_CENTERIMAGE, so a scaled dialog
+; centres the bitmap instead of stretching it.
+;
+; Silent (/S) installs never show the page: G_LogoCtl stays "" and
+; ShowLogo does nothing. Nothing here can fail an install: a missing bitmap
+; just leaves the previous logo up.
+;--------------------------------
+!define LOGO_DIR "${__FILEDIR__}\assets\logos\bmp"
+Var G_LogoCtl    ; HWND of the logo static ("" = no install page, e.g. /S)
+Var G_LogoName   ; HWND of the bold name static
+Var G_LogoKey    ; key of the logo on screen (no reload when unchanged)
+
+; DlgRect: map a dialog-unit rect (left top right bottom) on dialog $0 to
+; pixels: $5 x, $6 y, $7 width, $8 height. Clobbers $9.
+!macro DlgRect L T R B
+    System::Call '*(i ${L}, i ${T}, i ${R}, i ${B}) p.r9'
+    System::Call 'user32::MapDialogRect(p r0, p r9)'
+    System::Call '*$9(i .r5, i .r6, i .r7, i .r8)'
+    System::Free $9
+    IntOp $7 $7 - $5
+    IntOp $8 $8 - $6
+!macroend
+!macro DlgPlace CTL L T R B
+    !insertmacro DlgRect ${L} ${T} ${R} ${B}
+    System::Call 'user32::SetWindowPos(p ${CTL}, p 0, i r5, i r6, i r7, i r8, i 0x14)'  ; SWP_NOZORDER|SWP_NOACTIVATE
+!macroend
+!macro LogoFile Key
+    File "/oname=$PLUGINSDIR\logo_${Key}.bmp" "${LOGO_DIR}\${Key}.bmp"
+!macroend
+
+; ShowLogo Key Label -- put logo <Key> (assets/logos/bmp/<Key>.bmp) and Label up.
+!macro ShowLogo Key Label
+    Push "${Label}"
+    Push "${Key}"
+    Call SetComponentLogo
+!macroend
+; ComponentLogo -- a section's logo, shown only when the section will act:
+; ticked (install / update / version check) or installed (removal).
+!macro ComponentLogo SecIdx InstalledVar Key Label
+    ${If} ${SectionIsSelected} ${SecIdx}
+    ${OrIf} ${InstalledVar} == 1
+        !insertmacro ShowLogo "${Key}" "${Label}"
+    ${EndIf}
+!macroend
+
+Function InstFilesShowLogo
+    Push $0
+    Push $1
+    Push $2
+    Push $3
+    Push $4
+    Push $5
+    Push $6
+    Push $7
+    Push $8
+    Push $9
+    FindWindow $0 "#32770" "" $HWNDPARENT
+    ${If} $0 == 0
+        Goto logo_show_done
+    ${EndIf}
+    InitPluginsDir
+    !insertmacro LogoFile "displayxr"
+    !insertmacro LogoFile "displayxr-shell"
+    !insertmacro LogoFile "mcp-tools"
+    !insertmacro LogoFile "leia-sr"
+    !insertmacro LogoFile "leia-conversion"
+    !insertmacro LogoFile "open-conversion"
+    !insertmacro LogoFile "open-conversion-model-builder"
+    !insertmacro LogoFile "splat-viewer"
+    !insertmacro LogoFile "model-viewer"
+    !insertmacro LogoFile "media-player"
+    !insertmacro LogoFile "avatar"
+    !insertmacro LogoFile "earthview"
+
+    ; Move NSIS's own controls (status 1006, progress 1004, details list
+    ; 1016, "Show details" 1027) to make room for the band.
+    GetDlgItem $1 $0 1006
+    GetDlgItem $2 $0 1004
+    GetDlgItem $3 $0 1016
+    GetDlgItem $4 $0 1027
+    !insertmacro DlgPlace $1 56 20 300 30
+    !insertmacro DlgPlace $2 56 31 300 42
+    !insertmacro DlgPlace $3 0 52 300 140
+    !insertmacro DlgPlace $4 1 52 61 66
+    ; The list's one column was sized for the old rect; refit it the way
+    ; NSIS sizes it (client width less a vertical scroll bar).
+    System::Call '*(i, i, i, i) p.r9'
+    System::Call 'user32::GetClientRect(p r3, p r9)'
+    System::Call '*$9(i, i, i .r7, i)'
+    System::Free $9
+    System::Call 'user32::GetSystemMetrics(i 2) i .r8'   ; SM_CXVSCROLL
+    IntOp $7 $7 - $8
+    SendMessage $3 0x101E 0 $7   ; LVM_SETCOLUMNWIDTH
+
+    ; Logo: WS_CHILD|WS_VISIBLE|SS_BITMAP|SS_CENTERIMAGE.
+    !insertmacro DlgRect 0 0 48 44
+    System::Call 'user32::CreateWindowEx(i 0, t "STATIC", t "", i 0x5000020E, i r5, i r6, i r7, i r8, p r0, p 0, p 0, p 0) p .r1'
+    StrCpy $G_LogoCtl $1
+    ; Name: WS_CHILD|WS_VISIBLE|SS_LEFTNOWORDWRAP|SS_NOPREFIX, bold 10 pt.
+    !insertmacro DlgRect 56 2 300 15
+    System::Call 'user32::CreateWindowEx(i 0, t "STATIC", t "", i 0x5000008C, i r5, i r6, i r7, i r8, p r0, p 0, p 0, p 0) p .r1'
+    StrCpy $G_LogoName $1
+    CreateFont $2 "$(^Font)" 10 700
+    SendMessage $G_LogoName ${WM_SETFONT} $2 0
+    StrCpy $G_LogoKey ""
+    !insertmacro ShowLogo "displayxr" "DisplayXR"
+  logo_show_done:
+    Pop $9
+    Pop $8
+    Pop $7
+    Pop $6
+    Pop $5
+    Pop $4
+    Pop $3
+    Pop $2
+    Pop $1
+    Pop $0
+FunctionEnd
+
+; Stack in: key (top), label. Called from sections (the install thread);
+; SendMessage to the page's controls is synchronous across threads.
+Function SetComponentLogo
+    Exch $R0        ; key
+    Exch
+    Exch $R1        ; label
+    Push $R2
+    Push $R3
+    ${If} $G_LogoCtl != ""
+    ${AndIf} $G_LogoCtl != 0
+    ${AndIf} $G_LogoKey != $R0
+        ; IMAGE_BITMAP, LR_LOADFROMFILE
+        System::Call 'user32::LoadImage(p 0, t "$PLUGINSDIR\logo_$R0.bmp", i 0, i 0, i 0, i 0x10) p .R2'
+        ${If} $R2 != 0
+            StrCpy $G_LogoKey $R0
+            SendMessage $G_LogoCtl 0x172 0 $R2 $R3   ; STM_SETIMAGE -> previous bitmap
+            ${If} $R3 != 0
+                System::Call 'gdi32::DeleteObject(p R3)'
+            ${EndIf}
+            SendMessage $G_LogoName ${WM_SETTEXT} 0 "STR:$R1"
+        ${EndIf}
+    ${EndIf}
+    Pop $R3
+    Pop $R2
+    Pop $R1
+    Pop $R0
+FunctionEnd
 
 ;--------------------------------
 ; ChildRemoved -- log the exit code of a Modify-remove uninstall. Recorded
@@ -1048,6 +1222,7 @@ FunctionEnd
 ;--------------------------------
 !macro CatalogDemoSection SecIdx Human CatId ArpKey MarkerKey InstalledVar VerVar PinVer
     !insertmacro SkipIfRuntimeFailed "${Human}"
+    !insertmacro ComponentLogo ${SecIdx} ${InstalledVar} "${CatId}" "${Human}"
     ${If} ${SectionIsSelected} ${SecIdx}
         StrCpy $G_ChildHuman "${Human}"
         StrCpy $G_CatId "${CatId}"
@@ -1449,6 +1624,7 @@ SectionEnd
 
 Section "DisplayXR Runtime (required)" SecRuntime
     SectionIn RO
+    !insertmacro ShowLogo "displayxr" "DisplayXR Runtime"
     SetOutPath "$INSTDIR"
 
     ${If} $G_RuntimeInstalled == 0
@@ -1528,6 +1704,7 @@ SectionEnd
 SectionGroup /e "Workspace" SecGrpWorkspace
     Section "DXR Shell" SecShell
         !insertmacro SkipIfRuntimeFailed "DXR Shell"
+        !insertmacro ComponentLogo ${SecShell} $G_ShellInstalled "displayxr-shell" "DXR Shell"
         SetOutPath "$INSTDIR"
         ${If} ${SectionIsSelected} ${SecShell}
             ${If} $G_ShellInstalled == 0
@@ -1558,6 +1735,7 @@ SectionGroup /e "Workspace" SecGrpWorkspace
 
     Section "DXR MCP Tools" SecMcp
         !insertmacro SkipIfRuntimeFailed "DXR MCP Tools"
+        !insertmacro ComponentLogo ${SecMcp} $G_McpInstalled "mcp-tools" "DXR MCP Tools"
         SetOutPath "$INSTDIR"
         ${If} ${SectionIsSelected} ${SecMcp}
             ${If} $G_McpInstalled == 0
@@ -1590,6 +1768,7 @@ SectionGroupEnd
 SectionGroup /e "Vendor plug-ins" SecGrpVendors
     Section "DXR Leia SR Plug-in" SecLeia
         !insertmacro SkipIfRuntimeFailed "DXR Leia SR Plug-in"
+        !insertmacro ComponentLogo ${SecLeia} $G_LeiaInstalled "leia-sr" "DXR Leia SR Plug-in"
         SetOutPath "$INSTDIR"
         ${IfNot} ${SectionIsSelected} ${SecLeia}
             ${BLog} "LeiaSR decision: not made - DXR Leia SR Plug-in is not ticked."
@@ -1651,6 +1830,7 @@ SectionGroup /e "Vendor plug-ins" SecGrpVendors
     ; like every child that could.
     Section "DXR Leia Conversion" SecLeiaConv
         !insertmacro SkipIfRuntimeFailed "DXR Leia Conversion"
+        !insertmacro ComponentLogo ${SecLeiaConv} $G_LeiaConvInstalled "leia-conversion" "DXR Leia Conversion"
         SetOutPath "$INSTDIR"
         ${If} ${SectionIsSelected} ${SecLeiaConv}
             ; Installed and current is not enough: the component can be on disk
@@ -1719,6 +1899,7 @@ SectionGroup /e "Conversion providers" SecGrpConversion
     ; starts anything), so it is invoked with /S only.
     Section "DXR Open Conversion" SecOpenConv
         !insertmacro SkipIfRuntimeFailed "DXR Open Conversion"
+        !insertmacro ComponentLogo ${SecOpenConv} $G_OpenConvInstalled "open-conversion" "DXR Open Conversion"
         SetOutPath "$INSTDIR"
         ${If} ${SectionIsSelected} ${SecOpenConv}
             ${If} $G_OpenConvInstalled == 0
@@ -1765,6 +1946,7 @@ SectionGroupEnd
 SectionGroup /e "Demos & samples" SecGrpDemos
     Section "DXR Splat Viewer" SecGauss
         !insertmacro SkipIfRuntimeFailed "DXR Splat Viewer"
+        !insertmacro ComponentLogo ${SecGauss} $G_GaussInstalled "splat-viewer" "DXR Splat Viewer"
         SetOutPath "$INSTDIR"
         ${If} ${SectionIsSelected} ${SecGauss}
             ${If} $G_GaussInstalled == 0
@@ -1795,6 +1977,7 @@ SectionGroup /e "Demos & samples" SecGrpDemos
 
     Section "DXR Model Viewer" SecModelViewer
         !insertmacro SkipIfRuntimeFailed "DXR Model Viewer"
+        !insertmacro ComponentLogo ${SecModelViewer} $G_ModelViewerInstalled "model-viewer" "DXR Model Viewer"
         SetOutPath "$INSTDIR"
         ${If} ${SectionIsSelected} ${SecModelViewer}
             ${If} $G_ModelViewerInstalled == 0
@@ -1825,6 +2008,7 @@ SectionGroup /e "Demos & samples" SecGrpDemos
 
     Section "DXR Media Player" SecMediaPlayer
         !insertmacro SkipIfRuntimeFailed "DXR Media Player"
+        !insertmacro ComponentLogo ${SecMediaPlayer} $G_MediaPlayerInstalled "media-player" "DXR Media Player"
         SetOutPath "$INSTDIR"
         ${If} ${SectionIsSelected} ${SecMediaPlayer}
             ${If} $G_MediaPlayerInstalled == 0
@@ -1876,6 +2060,8 @@ SectionGroupEnd
 ;--------------------------------
 
 Section "-FinalizeBundleArp"
+    ; Back to the neutral DisplayXR logo for the wrap-up and the end of the page.
+    !insertmacro ShowLogo "displayxr" "DisplayXR"
     ; After a failed runtime install the bundle did not install this
     ; version: leave the ARP entry / cache of whatever version was there
     ; (if any) untouched, exactly as the old Abort did, and go straight to
