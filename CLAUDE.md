@@ -163,7 +163,12 @@ app makes them opt-in boxes. `check_bundle_coverage.ps1` (`$CatalogOnWindows`) h
 wiring. The sections, their detection and the uninstaller entries stay, so existing installs keep
 updating and are still removed.
 
-**DXR Model Builder is a third download-on-tick row (David, 2026-12-04): Windows only, unticked.**
+**DXR Model Builder is a third download-on-tick row (David, 2026-12-04): Windows only. TICKED by default
+since David, 2026-12-09** (it builds nothing until the user opts in to a research model and accepts its
+licence, so default-on costs only the first download). Offline, it is skipped QUIETLY: `G_CatQuietOffline`
+makes `CatalogInstall` treat dxr-get exit 10/11 as a logged skip — no message box, no failure record, no
+exit code 3 — so an offline or silent install of the defaults still exits 0. An explicitly ticked Avatar or
+EarthView keeps the loud offline failure. When current, it is skipped with no network call, like every row.
 `SecModelBuilder` ("DXR Model Builder (research preview)", in the *Conversion providers* group)
 uses the same `CatalogDemoSection` with catalog id `open-conversion-model-builder`. That item is
 `research: true`, so `dxr-get` never installs it by default or by detection, only when named —
