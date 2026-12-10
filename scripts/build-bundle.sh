@@ -4,8 +4,10 @@
 # Reads versions.json, fetches the per-component asset table from
 # displayxr-runtime at the pinned runtime tag, downloads each
 # component's macOS .pkg (skipping components that don't ship one yet),
-# extracts the embedded component .pkg(s) from the runtime's
+# extracts the embedded component .pkg(s) from each component's
 # productbuild distribution, and re-wraps with our own Distribution.xml.
+# Open Tracking is embedded as an unticked choice, and only when
+# versions.json pins it (extract_tracking_open).
 #
 # Output: _out/DisplayXRBundle-<version>.pkg
 
@@ -68,6 +70,9 @@ LEIA_TAG="$(jq -r '.leia_plugin' "$REPO_ROOT/versions.json")"
 MCP_TAG="$(jq -r '.mcp_tools' "$REPO_ROOT/versions.json")"
 OPENCONV_TAG="$(jq -r '.conversion_open' "$REPO_ROOT/versions.json")"
 LEIACONV_TAG="$(jq -r '.leia_conversion // ""' "$REPO_ROOT/versions.json")"
+# No pin until the component's first versions-bump lands (the runtime's
+# COMPONENTS_AWAITING_FIRST_RELEASE): empty means "not chained", never an error.
+TRACKING_TAG="$(jq -r '.tracking_open // ""' "$REPO_ROOT/versions.json")"
 GAUSS_TAG="$(jq -r '.gauss_demo' "$REPO_ROOT/versions.json")"
 MODELVIEWER_TAG="$(jq -r '.modelviewer_demo' "$REPO_ROOT/versions.json")"
 MEDIAPLAYER_TAG="$(jq -r '.mediaplayer_demo' "$REPO_ROOT/versions.json")"
@@ -83,6 +88,7 @@ cat <<EOF
     mcp_tools:   $MCP_TAG
     conversion_open: $OPENCONV_TAG
     leia_conversion: ${LEIACONV_TAG:-<no pin>}
+    tracking_open: ${TRACKING_TAG:-<no pin>}
     gauss_demo:  $GAUSS_TAG
     modelviewer: $MODELVIEWER_TAG
     mediaplayer: $MEDIAPLAYER_TAG
@@ -98,6 +104,8 @@ mkdir -p "$COMPONENTS_DIR"
 CHOICE_LINES=""
 CHOICES=""
 PKG_REFS=""
+# Installer JavaScript shared by the choices (emitted once, in a <script>).
+DIST_SCRIPT=""
 
 process_component() {
     local name="$1"
@@ -152,6 +160,9 @@ process_component() {
             ;;
         earthview_demo)
             extract_earthview_demo "$expanded"
+            ;;
+        tracking_open)
+            extract_tracking_open "$expanded"
             ;;
         shell|leia_plugin|mcp_tools|conversion_open|leia_conversion)
             # Future: shell/leia-plugin/mcp/open-conversion/leia-conversion don't ship macOS .pkg today. When
@@ -319,6 +330,83 @@ extract_earthview_demo() {
 "
 }
 
+# extract_tracking_open: DXR Open Tracking (displayxr-tracking-open), the open
+# camera tracking provider. Inner component is open-tracking.pkg (identifier
+# com.displayxr.tracking.open). It opens a camera, so it is OPT-IN: visible,
+# user-toggleable and never ticked on a Mac that does not already have it.
+#
+# start_selected: ticked only when the provider is on disk now, so a Mac that
+# has it keeps it in step with the runtime this bundle installs. The test is the
+# provider's manifest (the runtime table's INSTALL_MARKER_MACOS), not the
+# receipt as for Avatar / EarthView: a receipt outlives a removed component, and
+# a camera component must not come back because of one.
+#
+# enabled: the component's preinstall refuses (exit 1) unless a receipt for a
+# runtime >= its MIN already exists. In a product archive every preinstall runs
+# before any payload lands and before any receipt is written, so on a Mac
+# without that runtime the script would fail and take the WHOLE bundle install
+# with it. The choice is therefore greyed out (and unticked) there; the runtime
+# this bundle installs satisfies it on the next run. MIN is read from the
+# component's own preinstall, so it cannot drift; a component without that line
+# has no gate.
+extract_tracking_open() {
+    local expanded="$1"
+    local comp_dir="$expanded/open-tracking.pkg"
+    if [[ ! -d "$comp_dir" ]]; then
+        echo "ERROR: open-tracking.pkg not found inside expanded tracking_open distribution" >&2
+        echo "       (expected $comp_dir; check that the release artifact is a productbuild distribution)" >&2
+        exit 1
+    fi
+    local flat="$COMPONENTS_DIR/tracking_open.pkg"
+    pkgutil --flatten "$comp_dir" "$flat"
+
+    local marker min_rt needs
+    marker="$(component_field tracking_open INSTALL_MARKER_MACOS)"
+    if [[ -z "$marker" || "$marker" == *"'"* || "$marker" == *"\\"* ]]; then
+        echo "ERROR: tracking_open has no usable INSTALL_MARKER_MACOS in components.sh@$RUNTIME_TAG ('$marker')" >&2
+        exit 1
+    fi
+    min_rt=""
+    if [[ -f "$comp_dir/Scripts/preinstall" ]]; then
+        min_rt="$(sed -n 's/^MIN="\([0-9][0-9.]*\)"[[:space:]]*$/\1/p' "$comp_dir/Scripts/preinstall" | head -1)"
+        if [[ -z "$min_rt" ]]; then
+            # A preinstall we cannot read a minimum from may still refuse, and a
+            # refusal fails the whole bundle install: do not guess.
+            echo "ERROR: open-tracking.pkg has a preinstall but no MIN=\"X.Y.Z\" line; cannot tell which runtime it needs" >&2
+            exit 1
+        fi
+    fi
+    if [[ -n "$min_rt" ]]; then
+        needs=" Needs DisplayXR Runtime $min_rt or later already on this Mac: on a first install, run this installer again to add it."
+    else
+        needs=""
+    fi
+    echo "    tracking_open: marker '$marker', minimum installed runtime '${min_rt:-none}'"
+
+    DIST_SCRIPT+="function dxrTrackingOpenAllowed() {
+    var min = '${min_rt}';
+    if (min == '') { return true; }
+    var r = my.target.receiptForIdentifier('com.displayxr.runtime');
+    if (!r || !r.version) { return false; }
+    return system.compareVersions(String(r.version).split('-')[0], min) >= 0;
+}
+function dxrTrackingOpenPresent() {
+    return system.files.fileExistsAtPath('${marker}');
+}
+"
+    CHOICE_LINES+="        <line choice=\"tracking_open\"/>"$'\n'
+    CHOICES+="    <choice id=\"tracking_open\" visible=\"true\"
+        start_selected=\"dxrTrackingOpenAllowed() &amp;&amp; dxrTrackingOpenPresent()\"
+        enabled=\"dxrTrackingOpenAllowed()\"
+        title=\"DXR Open Tracking\"
+        description=\"Viewer and hand tracking from a webcam, using open models. Uses the camera. Optional, not installed by default.${needs}\">
+        <pkg-ref id=\"com.displayxr.tracking.open\"/>
+    </choice>
+"
+    PKG_REFS+="    <pkg-ref id=\"com.displayxr.tracking.open\" version=\"${TRACKING_TAG#v}\" onConclusion=\"none\">tracking_open.pkg</pkg-ref>
+"
+}
+
 process_component runtime     "$RUNTIME_TAG"
 process_component shell       "$SHELL_TAG"
 process_component leia_plugin "$LEIA_TAG"
@@ -339,6 +427,14 @@ case "$gate_rc" in
     1) echo "==> [leia_conversion] not chained: leia_plugin $LEIA_TAG < v$LEIA_CONVERSION_MIN_PLUGIN still carries the conversion provider" ;;
     *) echo "ERROR: cannot decide whether to chain leia_conversion (see above)." >&2; exit 1 ;;
 esac
+# Open Tracking (opt-in, unticked: it opens a camera). The field `tracking_open`
+# is not in versions.json until the component's first versions-bump lands, so no
+# pin means "not chained" here, the same as setup-displayxr --with open-tracking.
+if [[ -n "$TRACKING_TAG" ]]; then
+    process_component tracking_open "$TRACKING_TAG"
+else
+    echo "==> [tracking_open] not chained: versions.json has no 'tracking_open' pin yet"
+fi
 # Demos go after core components in the install UI. All ship a macOS
 # .pkg (gauss, model viewer, media player, avatar). process_component gracefully
 # skips any whose runtime components.sh table has an empty PKG_MACOS glob,
@@ -356,6 +452,12 @@ if [[ -z "$CHOICE_LINES" ]]; then
 fi
 
 # 3. Emit Distribution.xml.
+DIST_SCRIPT_BLOCK=""
+if [[ -n "$DIST_SCRIPT" ]]; then
+    DIST_SCRIPT_BLOCK="    <script><![CDATA[
+${DIST_SCRIPT}]]></script>
+"
+fi
 DIST="$STAGE/Distribution.xml"
 cat > "$DIST" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -369,7 +471,7 @@ cat > "$DIST" <<EOF
     <background-darkAqua file="background-darkAqua.png" alignment="bottomleft" scaling="none"/>
     <choices-outline>
 ${CHOICE_LINES}    </choices-outline>
-${CHOICES}${PKG_REFS}</installer-gui-script>
+${CHOICES}${PKG_REFS}${DIST_SCRIPT_BLOCK}</installer-gui-script>
 EOF
 
 # 4. productbuild.
