@@ -752,7 +752,7 @@ FunctionEnd
         ${EndIf}
         Delete "$INSTDIR\${ExeName}"
     ${Else}
-        DetailPrint "${Human} ${InstalledVer} is current (target ${TargetVer}) — skipping."
+        DetailPrint "${Human} ${InstalledVer} is current (target ${TargetVer}) - skipping."
         ${BLog} "${Human}: skipped, ${InstalledVer} is installed and current (bundle pin ${TargetVer})."
     ${EndIf}
 !macroend
@@ -1247,7 +1247,7 @@ FunctionEnd
                 ${BLog} "${Human}: updating ${VerVar} (bundle pin ${PinVer}) from the DisplayXR Catalog."
                 Call CatalogInstall
             ${Else}
-                DetailPrint "${Human} ${VerVar} is current (target ${PinVer}) — skipping."
+                DetailPrint "${Human} ${VerVar} is current (target ${PinVer}) - skipping."
                 ${BLog} "${Human}: skipped, ${VerVar} is installed and current (bundle pin ${PinVer})."
             ${EndIf}
         ${Else}
@@ -2185,7 +2185,7 @@ Section "-FinalizeBundleArp"
         DetailPrint "DisplayXR Service restarted from $1."
         ${BLog} "DisplayXR Service: restarted from $1."
     ${Else}
-        DetailPrint "displayxr-service.exe not found via Software\DisplayXR\Runtime\InstallPath ($1) — skipping restart."
+        DetailPrint "displayxr-service.exe not found via Software\DisplayXR\Runtime\InstallPath ($1) - skipping restart."
         ${BLog} "DisplayXR Service: NOT restarted - displayxr-service.exe not found under InstallPath ($1)."
     ${EndIf}
 
