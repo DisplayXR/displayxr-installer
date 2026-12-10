@@ -150,6 +150,12 @@ check verifies the wiring in **both** states. Things that are load-bearing:
   prerequisite unmet AND installable. A present runtime is never touched; a failure leaves the
   component installed and is said once (`/SD IDOK`). Linux still installs it separately. macOS has
   no build of the component.
+- **Both catalog decisions run `installer/windows/catalog-prereq.ps1` with `-File`**, never an inline
+  `powershell -Command "..."`: an NSIS string holds 1023 chars (stock makensis, `NSIS_MAX_STRLEN=1024`),
+  and bundle v2.9.57's inlined leia-conversion query was 1030 after expansion, so PowerShell got it
+  cut short ("Missing ]") and the conversion runtime was never checked. A query that gives no decision
+  now logs `CHECK FAILED` (`CatPrereqCheckFailed`). `lint.yml` runs `scripts/check_nsis_exec_strings.py`,
+  which fails any exec / PowerShell command literal in the `.nsi` over 900 chars.
 
 Full design rationale:
 [`displayxr-runtime/docs/specs/runtime/versions-json-autobump.md`](https://github.com/DisplayXR/displayxr-runtime/blob/main/docs/specs/runtime/versions-json-autobump.md).
