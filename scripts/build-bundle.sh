@@ -394,7 +394,7 @@ extract_leia_plugin() {
     fi
     echo "    leia_plugin: minimum installed runtime '${min_rt:-none}'"
 
-    DIST_SCRIPT+="function dxrLeiaRuntimeFloorOk() {
+    DIST_SCRIPT+="function dxrPluginRuntimeFloorOk() {
     var min = '${min_rt}';
     if (min == '') { return true; }
     var r = my.target.receiptForIdentifier('com.displayxr.runtime');
@@ -404,7 +404,7 @@ extract_leia_plugin() {
     return system.compareVersions(v, min) >= 0;
 }
 "
-    local cond="${gate} &amp;&amp; dxrLeiaRuntimeFloorOk()"
+    local cond="${gate} &amp;&amp; dxrPluginRuntimeFloorOk()"
     CHOICE_LINES+="        <line choice=\"leia_plugin\"/>"$'\n'
     CHOICES+="    <choice id=\"leia_plugin\" visible=\"true\" start_selected=\"${cond}\" enabled=\"${cond}\"
         title=\"DXR Leia SR Plug-in\"
