@@ -28,11 +28,12 @@
 ;   GAUSS_EXE        filename of staged gaussian splat demo installer
 ;   MODELVIEWER_EXE  filename of staged 3D model viewer demo installer
 ;   MEDIAPLAYER_EXE  filename of staged stereo media player demo installer
-;   (DXR Avatar, DXR EarthView and DXR Model Builder are NOT staged: they are
-;   downloaded through the runtime's dxr-get when ticked - CatalogInstall.
-;   Avatar and EarthView are unticked by default; the Model Builder is ticked
-;   by default and skipped quietly when the PC is offline. Only their pinned versions, AVATAR_VER /
-;   EARTHVIEW_VER / MODELBUILDER_VER, are passed.)
+;   (DXR Avatar, DXR EarthView, DXR Model Builder and DXR Browser are NOT
+;   staged: they are downloaded through the runtime's dxr-get when ticked -
+;   CatalogInstall. Avatar and EarthView are unticked by default; the Model
+;   Builder and the Browser are ticked by default and skipped quietly when the
+;   PC is offline. Only their pinned versions, AVATAR_VER / EARTHVIEW_VER /
+;   MODELBUILDER_VER / BROWSER_VER, are passed.)
 ;   BUNDLE_STAGE     absolute path to dir containing the staged .exe files + LICENSE
 ;   OUTPUT_DIR       absolute path for OutFile
 
@@ -72,6 +73,9 @@
 !ifdef MODELBUILDER_EXE
     !error "MODELBUILDER_EXE is defined: DXR Model Builder is downloaded from the catalog when ticked, never embedded"
 !endif
+!ifdef BROWSER_EXE
+    !error "BROWSER_EXE is defined: DXR Browser is downloaded from the catalog when ticked, never embedded"
+!endif
 ; Bare (no leading 'v') target versions for the version-compare gate (#346),
 ; passed by build-bundle.bat alongside the *_EXE filenames.
 !ifndef RUNTIME_VER
@@ -106,6 +110,9 @@
 !endif
 !ifndef MODELBUILDER_VER
     !error "MODELBUILDER_VER not defined"
+!endif
+!ifndef BROWSER_VER
+    !error "BROWSER_VER not defined"
 !endif
 ;--------------------------------
 ; Leia conversion gate (compile time).
@@ -234,6 +241,7 @@ Var G_MediaPlayerInstalled
 Var G_AvatarInstalled
 Var G_EarthViewInstalled
 Var G_ModelBuilderInstalled
+Var G_BrowserInstalled
 
 ; Child-installer failures (install-order epic, runtime #1803 / installer #74).
 ; A failing child used to `Abort` its section, which also skipped
@@ -269,6 +277,7 @@ Var G_MediaPlayerVer
 Var G_AvatarVer
 Var G_EarthViewVer
 Var G_ModelBuilderVer
+Var G_BrowserVer
 
 ; Stable home for everything that must outlive the install. Under
 ; SetShellVarContext all (.onInit / un.onInit) $APPDATA is C:\ProgramData,
@@ -606,6 +615,7 @@ Function InstFilesShowLogo
     !insertmacro LogoFile "media-player"
     !insertmacro LogoFile "avatar"
     !insertmacro LogoFile "earthview"
+    !insertmacro LogoFile "browser"
 
     ; Move NSIS's own controls (status 1006, progress 1004, details list
     ; 1016, "Show details" 1027) to make room for the band.
@@ -833,7 +843,9 @@ FunctionEnd
 ; embed: DXR Avatar and DXR EarthView (unticked by default since 2026-11-30,
 ; so a bundle that does not install them does not carry them either), and
 ; DXR Model Builder (a research item: the catalog never installs it unless it
-; is named, which ticking its row does).
+; is named, which ticking its row does), and DXR Browser (a full standalone
+; browser, a ~220 MB download: carrying it in the .exe would roughly double
+; the bundle for every user).
 ;
 ; The bundle has no downloader of its own and must not grow one. It runs the
 ; dxr-get.exe the runtime child just installed (or that was already there):
@@ -862,7 +874,7 @@ FunctionEnd
 ;--------------------------------
 Var G_CatId
 Var G_CatOffline   ; 1 once dxr-get reported no connection in this run
-Var G_CatQuietOffline ; 1 while a default-ticked item runs: offline = quiet skip, not a failure
+Var G_CatQuietOffline ; 1 while a default-ticked item (Model Builder, Browser) runs: offline = quiet skip, not a failure
 
 Function CatalogInstall
     Push $R1
@@ -920,7 +932,7 @@ Function CatalogInstall
     ${EndIf}
 
   ci_failed:
-    ; A default-ticked optional item (the Model Builder) on a PC without a
+    ; A default-ticked optional item (the Model Builder, the Browser) on a PC without a
     ; connection: the user did not ask for it, so its absence is not a failure.
     ; No message box, no failure record, no exit code 3 - one log line, and
     ; the way to add it later.
@@ -1303,7 +1315,7 @@ FunctionEnd
 
 ;--------------------------------
 ; CatalogDemoSection — the body of an optional component that is downloaded,
-; not embedded (the two optional demos and the model builder). Same
+; not embedded (the two optional demos, the model builder and the browser). Same
 ; diff-and-act template as every other section:
 ;   ticked + not installed            -> dxr-get install
 ;   ticked + installed, older than    -> dxr-get install (brings it to the
@@ -2157,6 +2169,33 @@ SectionGroup /e "Demos & samples" SecGrpDemos
     SectionEnd
 SectionGroupEnd
 
+SectionGroup /e "Web" SecGrpWeb
+    ; DXR Browser (displayxr-browser, tags vX.Y.Z; catalog id browser): the
+    ; Chromium-based browser that shows inline 3D on web pages. TICKED by
+    ; default (David, 2026-12-09; this reverses browser-pvt#120 D4, which had
+    ; kept it out of the default install) and NOT embedded: a ~220 MB download
+    ; would roughly double the .exe for every user, so dxr-get fetches it from
+    ; the DisplayXR Catalog (CatalogInstall). Same rules as the Model Builder,
+    ; the other default-ticked catalog row:
+    ;   not installed                 -> dxr-get install browser
+    ;   installed, older than the pin -> dxr-get install browser (update)
+    ;   installed, same or newer      -> "is current (target ...) - skipping",
+    ;                                    no network call
+    ;   offline (dxr-get 10/11)       -> logged skip, no message box, not a
+    ;                                    failure (G_CatQuietOffline)
+    ;   unticked + installed          -> its own uninstaller
+    ; A silent run (/S) installs it, like every default-ticked row.
+    ; Last in the chain: it needs the runtime's dxr-get, and it is the largest
+    ; download, so everything else is in place before it starts.
+    Section "DXR Browser" SecBrowser
+        StrCpy $G_CatQuietOffline 1
+        !insertmacro CatalogDemoSection ${SecBrowser} "DXR Browser" "browser" \
+            "DisplayXR Browser" "Software\DisplayXR\Browser" \
+            $G_BrowserInstalled $G_BrowserVer "${BROWSER_VER}"
+        StrCpy $G_CatQuietOffline 0
+    SectionEnd
+SectionGroupEnd
+
 ;--------------------------------
 ; Hidden bookkeeping section — ALWAYS runs, also after a failed child
 ; (no section Aborts any more — see G_ChildFailures): writes the bundle
@@ -2375,6 +2414,7 @@ Function StartInstallLog
     !insertmacro LogBefore "DXR Media Player" $G_MediaPlayerInstalled $G_MediaPlayerVer ${SecMediaPlayer} "${MEDIAPLAYER_VER}"
     !insertmacro LogBefore "DXR Avatar" $G_AvatarInstalled $G_AvatarVer ${SecAvatar} "${AVATAR_VER} (downloaded when ticked)"
     !insertmacro LogBefore "DXR EarthView" $G_EarthViewInstalled $G_EarthViewVer ${SecEarthView} "${EARTHVIEW_VER} (downloaded when ticked)"
+    !insertmacro LogBefore "DXR Browser" $G_BrowserInstalled $G_BrowserVer ${SecBrowser} "${BROWSER_VER} (downloaded when ticked)"
     ${If} $G_RepairList != ""
         StrCpy $R1 $G_RepairList -2      ; drop the trailing ", "
         ${BLog} "Registry entry present but files missing or damaged (reinstalled when ticked): $R1"
@@ -2422,6 +2462,7 @@ Function .onInit
     StrCpy $G_AvatarInstalled  0
     StrCpy $G_EarthViewInstalled 0
     StrCpy $G_ModelBuilderInstalled 0
+    StrCpy $G_BrowserInstalled 0
     StrCpy $G_ChildFailures    ""
     StrCpy $G_RuntimeFailed    0
     StrCpy $G_RepairList       ""
@@ -2437,6 +2478,7 @@ Function .onInit
     StrCpy $G_AvatarVer        ""
     StrCpy $G_EarthViewVer     ""
     StrCpy $G_ModelBuilderVer  ""
+    StrCpy $G_BrowserVer       ""
     StrCpy $G_CatOffline       0
     StrCpy $G_CatQuietOffline  0
     StrCpy $G_LogStarted       0
@@ -2508,6 +2550,21 @@ Function .onInit
     !insertmacro DetectComponent "DisplayXREarthView" $G_EarthViewInstalled $G_EarthViewVer "DXR EarthView" 1
     ${If} $0 != ""
         !insertmacro SelectSection ${SecEarthView}
+    ${EndIf}
+
+    ; Browser - TICKED by default (David, 2026-12-09; downloaded when ticked,
+    ; skipped when current, skipped quietly when offline). ARP key
+    ; "DisplayXR Browser" (with the space: browser-pvt
+    ; installer/DisplayXRBrowserInstaller.nsi, !define ARP); its DisplayIcon is
+    ; chrome.exe, so ProbeComponent also catches a deleted install dir.
+    ; ScanContent 0: the zero-filled-file probe is not run over a Chromium tree
+    ; (hundreds of third-party files, some of which may legitimately begin and
+    ; end in zero pages); a false positive would re-download ~220 MB on every
+    ; run. dxr-get's installed marker is Software\DisplayXR\Browser\Version
+    ; (the catalog item's registry_version), which the repair path drops.
+    !insertmacro DetectComponent "DisplayXR Browser" $G_BrowserInstalled $G_BrowserVer "DXR Browser" 0
+    ${If} $0 != ""
+        !insertmacro SelectSection ${SecBrowser}
     ${EndIf}
 
     ; Vendor display plug-in — default-checked like every other component,
@@ -2621,6 +2678,7 @@ LangString DESC_SecGauss   ${LANG_ENGLISH} "Sample 3D scene viewer (Gaussian spl
 LangString DESC_SecModelViewer ${LANG_ENGLISH} "glTF 2.0 PBR model viewer (.glb/.gltf). Standalone DisplayXR app."
 LangString DESC_SecMediaPlayer ${LANG_ENGLISH} "Stereo 3D photo/video media player. Standalone DisplayXR app."
 LangString DESC_SecAvatar    ${LANG_ENGLISH} "See-through 3D avatar over the live screen. Standalone DisplayXR app. Optional: downloaded from the DisplayXR Catalog when ticked (needs an internet connection)."
+LangString DESC_SecBrowser   ${LANG_ENGLISH} "Web browser that shows inline 3D on web pages. A separate download of about 220 MB from the DisplayXR Catalog (skipped if already current; skipped without an error when this PC is offline). Untick it to leave the browser out."
 LangString DESC_SecEarthView ${LANG_ENGLISH} "Streaming 3D city viewer on Google Photorealistic 3D Tiles. Needs a Google Map Tiles API key. Standalone DisplayXR app. Optional: downloaded from the DisplayXR Catalog when ticked (needs an internet connection)."
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
@@ -2638,6 +2696,7 @@ LangString DESC_SecEarthView ${LANG_ENGLISH} "Streaming 3D city viewer on Google
     !insertmacro MUI_DESCRIPTION_TEXT ${SecMediaPlayer} $(DESC_SecMediaPlayer)
     !insertmacro MUI_DESCRIPTION_TEXT ${SecAvatar} $(DESC_SecAvatar)
     !insertmacro MUI_DESCRIPTION_TEXT ${SecEarthView} $(DESC_SecEarthView)
+    !insertmacro MUI_DESCRIPTION_TEXT ${SecBrowser} $(DESC_SecBrowser)
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 
@@ -2656,7 +2715,7 @@ LangString DESC_SecEarthView ${LANG_ENGLISH} "Streaming 3D city viewer on Google
 ; bundle must not rely on it to remove a plug-in.
 ;
 ; Walk each child's UninstallString in reverse install order
-; (EarthView → Avatar → MediaPlayer → ModelViewer → Gauss → Model Builder → Open Conversion → MCP → Leia conversion → Leia SR → Shell → Runtime). Runtime last so its
+; (Browser → EarthView → Avatar → MediaPlayer → ModelViewer → Gauss → Model Builder → Open Conversion → MCP → Leia conversion → Leia SR → Shell → Runtime). Runtime last so its
 ; DeleteRegKey /ifempty Software\DisplayXR cleanup catches any orphan
 ; subkeys (per PR DisplayXR/displayxr-runtime#291 fix #4). The chain
 ; gracefully skips any child whose ARP key is absent — covers
@@ -2664,6 +2723,15 @@ LangString DESC_SecEarthView ${LANG_ENGLISH} "Streaming 3D city viewer on Google
 
 Section "Uninstall"
     Var /GLOBAL ChildUninstall
+
+    ; -- DXR Browser (installed last, removed first) --
+    ClearErrors
+    ReadRegStr $ChildUninstall HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\DisplayXR Browser" "UninstallString"
+    ${If} $ChildUninstall != ""
+        DetailPrint "Uninstalling DXR Browser..."
+        !insertmacro ExecChild '$ChildUninstall /S'
+        DetailPrint "  exit code: $0"
+    ${EndIf}
 
     ; -- EarthView --
     ClearErrors
