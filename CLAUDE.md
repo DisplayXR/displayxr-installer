@@ -199,11 +199,22 @@ check); the Linux tarball does not carry it.
 - **Every Windows section shows its component's logo on the install page** (`ComponentLogo` /
   `ShowLogo` in the `.nsi`, "Component logos"). A new section needs one `!insertmacro
   ComponentLogo` line after its `SkipIfRuntimeFailed`, a source PNG in
-  `installer/windows/assets/logos/<key>.png` (the component's own art), the committed BMP from
-  `python3 scripts/make_logo_bmps.py` (72 px, flattened onto the page colour; `--check` says when
-  one is stale), and a `LogoFile` line in `InstFilesShowLogo`. A `CatalogDemoSection` row gets
+  `installer/windows/assets/logos/<key>.png` (the component's own art), the committed BMPs from
+  `python3 scripts/make_logo_bmps.py` (72 px plus `@2x` / `@3x` tiers, flattened onto the page
+  colour; `--check`, run by `lint.yml`, says when one is stale), and a `LogoFile` line in
+  `InstFilesShowLogo`. A `CatalogDemoSection` row gets
   its logo by catalog id, so its PNG is named after that id. A missing BMP fails `makensis`; a
   missing `LogoFile` line only leaves the previous logo up.
+
+- **The Windows wizard is DPI-aware** (`ManifestDPIAware` + `ManifestDPIAwareness
+  "PerMonitorV2,System"` in the `.nsi`), so Windows no longer bitmap-stretches it. Every bitmap
+  it shows (MUI header, welcome/finish side image, component logos) therefore ships as 1x/@2x/@3x
+  BMPs, and the `.nsi` fits the right tier to the control's real pixel size at run time
+  ("High-DPI artwork": `ScaledBitmap`, a HALFTONE StretchBlt). Adding a bitmap to the wizard means
+  adding all three tiers. The header/welcome tiers are rendered by the brand v3 generator
+  (`nsis_header` / `nsis_welcome`, every dimension times N); `make_logo_bmps.py --check` verifies
+  they exist at the right sizes. Controls added by hand must be placed in dialog units
+  (`DlgRect` / `DlgPlace`), never pixels, or they will not grow with the DPI.
 
 - **Don't strip ad-hoc signatures** from macOS dylibs when re-wrapping the runtime `.pkg`. `pkgutil --expand` / `pkgutil --flatten` preserve signatures by default; do NOT add `install_name_tool` or `codesign --remove-signature` to the build flow. Regression of `DisplayXR/displayxr-runtime#279` would SIGKILL the installed runtime at `dlopen`. The build script verifies the runtime payload's presence after re-wrap; extend that check if you change the rewrap flow.
 - **Don't auto-fire `publish-bundle.yml`.** It's `workflow_dispatch` for a reason (compat-test gate). The `assert-versions-in-sync` job exists to *fail-fast* on drift, not to repair pins.

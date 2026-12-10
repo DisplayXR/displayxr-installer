@@ -164,6 +164,13 @@
 Name        "DisplayXR ${BUNDLE_VERSION}"
 OutFile     "${OUTPUT_DIR}\DisplayXRBundle-${BUNDLE_VERSION}.exe"
 RequestExecutionLevel admin
+; DPI-aware wizard (runtime#284). Without this Windows draws the wizard at
+; 96 DPI and bitmap-stretches the whole window, which is blurry at 250 % (a
+; 3840x2160 laptop panel). PerMonitorV2 where Windows 10 1703+ has it,
+; system-aware elsewhere. Every bitmap the wizard shows is then fitted to its
+; control's real pixel size: see "High-DPI artwork".
+ManifestDPIAware true
+ManifestDPIAwareness "PerMonitorV2,System"
 ; $INSTDIR is PURE SCRATCH: each section extracts its staged child .exe
 ; here, runs it, and deletes it again immediately — child installers put
 ; their real payload in their own Program Files locations. $TEMP is the
@@ -202,16 +209,23 @@ ShowUninstDetails show
 !define MUI_WELCOMEFINISHPAGE_BITMAP   "${__FILEDIR__}\assets\nsis_welcome.bmp"
 !define MUI_UNWELCOMEFINISHPAGE_BITMAP "${__FILEDIR__}\assets\nsis_welcome.bmp"
 
+; High-DPI artwork: refit the header (both wizards) and the welcome/finish
+; side image to their controls' pixel size (see "High-DPI artwork").
+!define MUI_CUSTOMFUNCTION_GUIINIT HiDpiHeader
+!define MUI_CUSTOMFUNCTION_UNGUIINIT un.HiDpiHeader
+
 ; Components page: show per-section description on hover. SMALLDESC
 ; renders the description below the section list (compact layout).
 !define MUI_COMPONENTSPAGE_SMALLDESC
 
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW WelcomeShowArt
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_LICENSE "${BUNDLE_STAGE}\LICENSE"
 !insertmacro MUI_PAGE_COMPONENTS
 ; Install page: the logo band (InstFilesShowLogo, see "Component logos").
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW InstFilesShowLogo
 !insertmacro MUI_PAGE_INSTFILES
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW FinishShowArt
 !insertmacro MUI_PAGE_FINISH
 
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -518,6 +532,208 @@ FunctionEnd
 !macroend
 
 ;--------------------------------
+; High-DPI artwork (runtime#284) -- the wizard is DPI-aware (ManifestDPIAware
+; at the top), so Windows lays it out at the real DPI and no longer stretches a
+; 96-DPI bitmap of the whole window. Its controls grow with the dialog font
+; (they are placed in dialog units); its bitmaps would not, so each one ships
+; in three tiers and is fitted to its control's ACTUAL pixel size at run time:
+;
+;   art                      1x          @2x         @3x       control
+;   assets\nsis_header       150x57      300x114     450x171   MUI header (1046)
+;   assets\nsis_welcome      164x314     328x628     492x942   welcome / finish image
+;   assets\logos\bmp\<key>   72x72       144x144     216x216   install-page logo band
+;
+; The smallest tier at least as large as the control is extracted and, when
+; its size differs, drawn into a 24-bit DIB of the control's size with a
+; HALFTONE StretchBlt (ScaledBitmap). So 100 % and 200 % (and 300 %) show a
+; tier pixel for pixel, and every other scaling a mild, filtered downscale of
+; the next tier up, never an upscale (above 300 % the 3x tier is upscaled).
+; MUI still loads the 1x file first; the callbacks below replace it.
+;
+; Tiers: scripts/make_logo_bmps.py (logos; --check verifies the wizard tiers
+; too). Under PerMonitorV2 a window dragged to a monitor of another scale is
+; re-laid-out by Windows, but these bitmaps keep the first monitor's size.
+; Nothing here can fail an install: on any GDI failure MUI's own bitmap (or
+; the previous logo) stays up. Silent (/S) installs never reach it.
+;--------------------------------
+!define ART_DIR "${__FILEDIR__}\assets"
+Var G_BmpPath    ; ScaledBitmap in: bitmap file
+Var G_BmpW       ; ScaledBitmap in: target width, px
+Var G_BmpH       ; ScaledBitmap in: target height, px
+Var G_Bmp        ; ScaledBitmap out: HBITMAP the caller owns (0 = failed)
+Var G_ArtTier    ; "", "@2x" or "@3x" (PickTier out)
+Var G_ArtOld     ; previous HBITMAP of a control (STM_SETIMAGE out)
+
+; CtlSize CTL -- G_BmpW / G_BmpH = client size of control CTL. Clobbers $7-$9.
+!macro CtlSize CTL
+    System::Call '*(i, i, i, i) p.r9'
+    System::Call 'user32::GetClientRect(p ${CTL}, p r9)'
+    System::Call '*$9(i, i, i .r7, i .r8)'
+    System::Free $9
+    StrCpy $G_BmpW $7
+    StrCpy $G_BmpH $8
+!macroend
+; PickTier BASE PX -- G_ArtTier = smallest tier whose BASE*N >= PX. Clobbers $9.
+!macro PickTier BASE PX
+    StrCpy $G_ArtTier "@3x"
+    IntOp $9 ${BASE} * 2
+    ${If} ${PX} <= ${BASE}
+        StrCpy $G_ArtTier ""
+    ${ElseIf} ${PX} <= $9
+        StrCpy $G_ArtTier "@2x"
+    ${EndIf}
+!macroend
+; ArtFile SRC DEST -- extract tier G_ArtTier of SRC (path without .bmp) to DEST.
+!macro ArtFile SRC DEST
+    ${If} $G_ArtTier == "@3x"
+        File "/oname=${DEST}" "${SRC}@3x.bmp"
+    ${ElseIf} $G_ArtTier == "@2x"
+        File "/oname=${DEST}" "${SRC}@2x.bmp"
+    ${Else}
+        File "/oname=${DEST}" "${SRC}.bmp"
+    ${EndIf}
+!macroend
+
+; ScaledBitmap -- load G_BmpPath and fit it to G_BmpW x G_BmpH -> G_Bmp.
+!macro SCALED_BITMAP_FN UN
+Function ${UN}ScaledBitmap
+    Push $0
+    Push $1
+    Push $2
+    Push $3
+    Push $4
+    Push $5
+    Push $6
+    Push $7
+    Push $8
+    Push $9
+    StrCpy $G_Bmp 0
+    ; IMAGE_BITMAP, LR_LOADFROMFILE | LR_CREATEDIBSECTION
+    System::Call 'user32::LoadImage(p 0, t "$G_BmpPath", i 0, i 0, i 0, i 0x2010) p .r0'
+    ${If} $0 != 0
+        ; BITMAP: bmType, bmWidth, bmHeight, ... (32 bytes covers x86 and x64)
+        System::Call '*(i, i, i, i, i, i, i, i) p .r9'
+        System::Call 'gdi32::GetObject(p r0, i 32, p r9)'
+        System::Call '*$9(i, i .r1, i .r2)'
+        System::Free $9
+        ${If} $1 == $G_BmpW
+        ${AndIf} $2 == $G_BmpH
+            StrCpy $G_Bmp $0
+        ${Else}
+            System::Call 'user32::GetDC(p 0) p .r3'
+            System::Call 'gdi32::CreateCompatibleDC(p r3) p .r4'
+            System::Call 'gdi32::CreateCompatibleDC(p r3) p .r5'
+            ; BITMAPINFOHEADER: 40, w, h (bottom-up), planes 1 | 24 bpp << 16, BI_RGB
+            System::Call '*(i 40, i $G_BmpW, i $G_BmpH, i 1572865, i 0, i 0, i 0, i 0, i 0, i 0) p .r9'
+            System::Call 'gdi32::CreateDIBSection(p r3, p r9, i 0, *p .r8, p 0, i 0) p .r6'
+            System::Free $9
+            ${If} $6 != 0
+            ${AndIf} $4 != 0
+            ${AndIf} $5 != 0
+                System::Call 'gdi32::SelectObject(p r4, p r0) p .r7'
+                System::Call 'gdi32::SelectObject(p r5, p r6) p .r8'
+                System::Call 'gdi32::SetStretchBltMode(p r5, i 4)'               ; HALFTONE
+                System::Call 'gdi32::SetBrushOrgEx(p r5, i 0, i 0, p 0)'
+                System::Call 'gdi32::StretchBlt(p r5, i 0, i 0, i $G_BmpW, i $G_BmpH, p r4, i 0, i 0, i r1, i r2, i 0x00CC0020) i .r9'  ; SRCCOPY
+                System::Call 'gdi32::SelectObject(p r4, p r7)'
+                System::Call 'gdi32::SelectObject(p r5, p r8)'
+                System::Call 'gdi32::GdiFlush()'
+                ${If} $9 != 0
+                    StrCpy $G_Bmp $6
+                ${Else}
+                    System::Call 'gdi32::DeleteObject(p r6)'
+                ${EndIf}
+            ${ElseIf} $6 != 0
+                System::Call 'gdi32::DeleteObject(p r6)'
+            ${EndIf}
+            System::Call 'gdi32::DeleteDC(p r4)'
+            System::Call 'gdi32::DeleteDC(p r5)'
+            System::Call 'user32::ReleaseDC(p 0, p r3)'
+            ; Scaling failed: the unscaled tier beats nothing.
+            ${If} $G_Bmp == 0
+                StrCpy $G_Bmp $0
+            ${Else}
+                System::Call 'gdi32::DeleteObject(p r0)'
+            ${EndIf}
+        ${EndIf}
+    ${EndIf}
+    Pop $9
+    Pop $8
+    Pop $7
+    Pop $6
+    Pop $5
+    Pop $4
+    Pop $3
+    Pop $2
+    Pop $1
+    Pop $0
+FunctionEnd
+
+; HiDpiHeader -- .onGUIInit / un.onGUIInit: refit the MUI header image.
+Function ${UN}HiDpiHeader
+    Push $0
+    Push $7
+    Push $8
+    Push $9
+    GetDlgItem $0 $HWNDPARENT 1046
+    ${If} $0 != 0
+        InitPluginsDir
+        !insertmacro CtlSize $0
+        !insertmacro PickTier 150 $G_BmpW
+        !insertmacro ArtFile "${ART_DIR}\nsis_header" "$PLUGINSDIR\hidpi-header.bmp"
+        StrCpy $G_BmpPath "$PLUGINSDIR\hidpi-header.bmp"
+        Call ${UN}ScaledBitmap
+        ${If} $G_Bmp != 0
+            SendMessage $0 0x172 0 $G_Bmp $G_ArtOld   ; STM_SETIMAGE
+            ${If} $G_ArtOld != 0
+            ${AndIf} $G_ArtOld != $G_Bmp
+                System::Call 'gdi32::DeleteObject(p $G_ArtOld)'
+            ${EndIf}
+        ${EndIf}
+    ${EndIf}
+    Pop $9
+    Pop $8
+    Pop $7
+    Pop $0
+FunctionEnd
+!macroend
+!insertmacro SCALED_BITMAP_FN ""
+!insertmacro SCALED_BITMAP_FN "un."
+
+; WizardArt CTL BMPVAR -- refit the welcome/finish image in control CTL. MUI
+; frees BMPVAR when the page closes, so it is pointed at the new bitmap.
+!macro WizardArt CTL BMPVAR
+    Push $7
+    Push $8
+    Push $9
+    !insertmacro CtlSize ${CTL}
+    !insertmacro PickTier 164 $G_BmpW
+    !insertmacro ArtFile "${ART_DIR}\nsis_welcome" "$PLUGINSDIR\hidpi-wizard.bmp"
+    StrCpy $G_BmpPath "$PLUGINSDIR\hidpi-wizard.bmp"
+    Call ScaledBitmap
+    ${If} $G_Bmp != 0
+        SendMessage ${CTL} 0x172 0 $G_Bmp $G_ArtOld   ; STM_SETIMAGE
+        ${If} $G_ArtOld != 0
+        ${AndIf} $G_ArtOld != ${BMPVAR}
+            System::Call 'gdi32::DeleteObject(p $G_ArtOld)'
+        ${EndIf}
+        ${If} ${BMPVAR} != 0
+            System::Call 'gdi32::DeleteObject(p ${BMPVAR})'
+        ${EndIf}
+        StrCpy ${BMPVAR} $G_Bmp
+    ${EndIf}
+    Pop $9
+    Pop $8
+    Pop $7
+!macroend
+Function WelcomeShowArt
+    !insertmacro WizardArt $mui.WelcomePage.Image $mui.WelcomePage.Image.Bitmap
+FunctionEnd
+Function FinishShowArt
+    !insertmacro WizardArt $mui.FinishPage.Image $mui.FinishPage.Image.Bitmap
+FunctionEnd
+
+;--------------------------------
 ; Component logos (runtime#284, 2026-12-09) -- while a component installs, the
 ; install page shows its logo and name in a band above the progress bar:
 ;
@@ -540,10 +756,11 @@ FunctionEnd
 ;
 ; Geometry is in dialog units (the page is 300x140 DLU, NSIS modern.exe
 ; dialog 106) and mapped with MapDialogRect, so it follows the dialog font.
-; The bitmaps are LOGO_PX = 72 px squares, pre-flattened onto the page colour
-; (COLOR_BTNFACE, 240,240,240) by scripts/make_logo_bmps.py from the source
-; PNGs in assets/logos/; the static is SS_CENTERIMAGE, so a scaled dialog
-; centres the bitmap instead of stretching it.
+; The bitmaps are LOGO_PX = 72 px squares (plus @2x / @3x tiers), pre-flattened
+; onto the page colour (COLOR_BTNFACE, 240,240,240) by scripts/make_logo_bmps.py
+; from the source PNGs in assets/logos/. The logo is fitted to the box's pixel
+; width (G_LogoPx: 72 at 100 %, ~180 at 250 %; see "High-DPI artwork"); the
+; static is SS_CENTERIMAGE, so a box a pixel taller or shorter centres it.
 ;
 ; Silent (/S) installs never show the page: G_LogoCtl stays "" and
 ; ShowLogo does nothing. Nothing here can fail an install: a missing bitmap
@@ -553,6 +770,7 @@ FunctionEnd
 Var G_LogoCtl    ; HWND of the logo static ("" = no install page, e.g. /S)
 Var G_LogoName   ; HWND of the bold name static
 Var G_LogoKey    ; key of the logo on screen (no reload when unchanged)
+Var G_LogoPx     ; side of the logo bitmap, px (the logo box's width)
 
 ; DlgRect: map a dialog-unit rect (left top right bottom) on dialog $0 to
 ; pixels: $5 x, $6 y, $7 width, $8 height. Clobbers $9.
@@ -568,8 +786,9 @@ Var G_LogoKey    ; key of the logo on screen (no reload when unchanged)
     !insertmacro DlgRect ${L} ${T} ${R} ${B}
     System::Call 'user32::SetWindowPos(p ${CTL}, p 0, i r5, i r6, i r7, i r8, i 0x14)'  ; SWP_NOZORDER|SWP_NOACTIVATE
 !macroend
+; LogoFile Key -- extract tier G_ArtTier of logo <Key> (PickTier first).
 !macro LogoFile Key
-    File "/oname=$PLUGINSDIR\logo_${Key}.bmp" "${LOGO_DIR}\${Key}.bmp"
+    !insertmacro ArtFile "${LOGO_DIR}\${Key}" "$PLUGINSDIR\logo_${Key}.bmp"
 !macroend
 
 ; ShowLogo Key Label -- put logo <Key> (assets/logos/bmp/<Key>.bmp) and Label up.
@@ -603,6 +822,15 @@ Function InstFilesShowLogo
         Goto logo_show_done
     ${EndIf}
     InitPluginsDir
+    ; Logo side in px: the 48x44 DLU box's width (its height when that is
+    ; clearly smaller), then the tier to extract for it.
+    !insertmacro DlgRect 0 0 48 44
+    StrCpy $G_LogoPx $7
+    IntOp $9 $8 + 2
+    ${If} $7 > $9
+        StrCpy $G_LogoPx $8
+    ${EndIf}
+    !insertmacro PickTier 72 $G_LogoPx
     !insertmacro LogoFile "displayxr"
     !insertmacro LogoFile "displayxr-shell"
     !insertmacro LogoFile "mcp-tools"
@@ -673,8 +901,11 @@ Function SetComponentLogo
     ${If} $G_LogoCtl != ""
     ${AndIf} $G_LogoCtl != 0
     ${AndIf} $G_LogoKey != $R0
-        ; IMAGE_BITMAP, LR_LOADFROMFILE
-        System::Call 'user32::LoadImage(p 0, t "$PLUGINSDIR\logo_$R0.bmp", i 0, i 0, i 0, i 0x10) p .R2'
+        StrCpy $G_BmpPath "$PLUGINSDIR\logo_$R0.bmp"
+        StrCpy $G_BmpW $G_LogoPx
+        StrCpy $G_BmpH $G_LogoPx
+        Call ScaledBitmap
+        StrCpy $R2 $G_Bmp
         ${If} $R2 != 0
             StrCpy $G_LogoKey $R0
             SendMessage $G_LogoCtl 0x172 0 $R2 $R3   ; STM_SETIMAGE -> previous bitmap

@@ -10,6 +10,19 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - name: Wizard bitmaps are current (make_logo_bmps.py --check)
+        run: |
+          # The bundle wizard is DPI-aware: every logo ships as 1x/@2x/@3x BMPs
+          # generated from assets/logos/<key>.png, and the MUI header/welcome art
+          # must exist in the same three tiers. Pillow is pinned: a different
+          # resampler build could change bytes and flag every BMP as stale.
+          python3 -m pip install --quiet "pillow==13.0.0"
+          python3 scripts/make_logo_bmps.py --check
+
       - name: Vendor-name guard
         run: |
           # Enforces the DisplayXR vendor-neutrality contract: authored files must
