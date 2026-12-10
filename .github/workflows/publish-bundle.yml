@@ -488,9 +488,25 @@ jobs:
           sha256sum DisplayXRBundle-*.pkg DisplayXRBundle-*.exe DisplayXRBundle-*-linux-amd64.tar.gz DisplayXRBundle-*-android-arm64.zip DisplayXR-Installer-*.apk > SHA256SUMS
           cat SHA256SUMS
 
+      # The org ruleset "Release tags: admin + publish bot only" (2026-12-07) refuses a v* tag
+      # created with GITHUB_TOKEN: the release step failed at "Finalizing release" with "Cannot
+      # create ref due to creations being restricted" and deleted its draft (v2.9.54, run
+      # 48134263839). The publish-bot App is on the ruleset's bypass list, so the release (and
+      # with it the tag) is created with its token. No fallback to GITHUB_TOKEN: without the
+      # App token the job fails here, before anything is uploaded.
+      - name: Mint App token for the release
+        id: release-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ secrets.DISPLAYXR_APP_ID }}
+          private-key: ${{ secrets.DISPLAYXR_APP_PRIVATE_KEY }}
+          owner: DisplayXR
+          repositories: displayxr-installer
+
       - name: Create release
         uses: softprops/action-gh-release@v3
         with:
+          token: ${{ steps.release-token.outputs.token }}
           tag_name: ${{ inputs.tag }}
           name: DisplayXR ${{ inputs.tag }}
           prerelease: ${{ inputs.prerelease }}
@@ -517,8 +533,10 @@ jobs:
             _out/SHA256SUMS
           fail_on_unmatched_files: true
 
-      # Keep the stable android-bundle-latest link on the newest zip. A release created with
-      # GITHUB_TOKEN fires no `release: published` event, so dispatch the pointer explicitly.
+      # Keep the stable android-bundle-latest link on the newest zip. android-bundle-latest.yml
+      # acts on a `release: published` event only for android-bundle-* tags, so a vX.Y.Z release
+      # (which now does fire that event, being created with the App token) is still dispatched
+      # explicitly.
       # Prereleases leave it alone.
       - name: Re-point android-bundle-latest
         if: ${{ !inputs.prerelease }}
