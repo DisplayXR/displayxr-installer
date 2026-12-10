@@ -1226,6 +1226,62 @@ Var G_LeiaSRDecision
     ${EndIf}
 !macroend
 
+; CatPrereqQuery: run catalog-prereq.ps1 (extracted to $PLUGINSDIR in .onInit)
+; and leave its exit code in $1 and its one line, newlines stripped, in $2:
+; "<decision>|<detected>|<met>|<installable>|<action>|<dxr-get exit>", or
+; "error|<why>". The query is a script file, not a -Command string: an NSIS
+; string holds 1023 chars, and the inlined leia-conversion query outgrew that
+; in bundle v2.9.57 (cut short, PowerShell "Missing ]", so the conversion
+; runtime decision never ran).
+; In: $R1 = runtime InstallPath. Clobbers $3.
+!macro CatPrereqQuery DetectItem Item Prereq
+    StrCpy $3 "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
+    ${IfNot} ${FileExists} $3
+        StrCpy $3 "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
+    ${EndIf}
+    nsExec::ExecToStack /TIMEOUT=120000 '"$3" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\catalog-prereq.ps1" -DxrGet "$R1\dxr-get.exe" -DetectItem "${DetectItem}" -Item "${Item}" -Prereq "${Prereq}"'
+    Pop $1
+    Pop $2
+    ${WordReplace} "$2" "$\r" "" "+" $2
+    ${WordReplace} "$2" "$\n" "" "+" $2
+!macroend
+
+; CatPrereqCheckFailed: the query gave no decision (PowerShell did not run or
+; failed, dxr-get gave no JSON, an unknown answer). Says so in the install log
+; and on the details page instead of reading as "nothing to do": the runtime
+; was not checked, so it was neither installed nor updated. Not counted as a
+; failure: without the answer the bundle cannot tell whether a Leia SR display
+; is connected at all.
+; In: $1/$2 from CatPrereqQuery, ${Decision} = field 1 of $2, $R1 as above.
+; Out: $0 = "check failed" when it failed (the caller then leaves), else "".
+; Clobbers $R5.
+!macro CatPrereqCheckFailed Decision Prefix Human Item
+    StrCpy $0 ""
+    ${If} ${Decision} == "error"
+        !insertmacro LsrField $2 2 $R5
+        StrCpy $R5 "catalog-prereq.ps1: $R5"
+    ${Else}
+        StrCpy $R5 "PowerShell exit $1, output '$2'"
+    ${EndIf}
+    ${If} $1 != 0
+    ${OrIf} ${Decision} == "error"
+        StrCpy $0 "check failed"
+    ${ElseIf} ${Decision} != "offline"
+    ${AndIf} ${Decision} != "noitem"
+    ${AndIf} ${Decision} != "nodisplay"
+    ${AndIf} ${Decision} != "noprereq"
+    ${AndIf} ${Decision} != "present"
+    ${AndIf} ${Decision} != "notinstallable"
+    ${AndIf} ${Decision} != "fetch"
+        StrCpy $0 "check failed"
+    ${EndIf}
+    ${If} $0 == "check failed"
+        ${BLog} "${Prefix}: CHECK FAILED - the DisplayXR Catalog query gave no decision ($R5). The ${Human} was NOT checked: nothing was installed or updated. If this PC has a Leia SR display, run: $\"$R1\dxr-get.exe$\" ensure-for ${Item} --no-runtime --yes"
+        DetailPrint "WARNING: the DisplayXR Catalog check for the ${Human} failed ($R5), so it was neither installed nor updated. If this PC has a Leia SR display, run from an administrator terminal: $\"$R1\dxr-get.exe$\" ensure-for ${Item} --no-runtime --yes"
+        StrCpy ${Decision} "checkfailed"
+    ${EndIf}
+!macroend
+
 ; DisplayRtOffline: the decision for the LeiaSR runtime or the Leia conversion
 ; runtime when the DisplayXR Catalog could not be reached. dxr-get cannot
 ; detect a display offline: the EDID rules it matches are data in the signed
@@ -1280,25 +1336,21 @@ Function LeiaSRViaCatalog
         StrCpy $R5 "it could not be reached earlier in this run"
         Goto lsr_offline
     ${EndIf}
-    StrCpy $3 "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
-    ${IfNot} ${FileExists} $3
-        StrCpy $3 "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
-    ${EndIf}
-    nsExec::ExecToStack /TIMEOUT=120000 `"$3" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$ErrorActionPreference='SilentlyContinue'; $$o = & '$R1\dxr-get.exe' list --json --no-runtime 2>$$null | Out-String; $$x = $$LASTEXITCODE; $$j = $$o | ConvertFrom-Json; $$rows = if ($$j.items) { $$j.items } else { $$j }; $$i = $$rows | Where-Object { $$_.id -eq 'leia-sr' } | Select-Object -First 1; $$p = $$i.prerequisites | Where-Object { $$_.name -eq 'LeiaSR Runtime' } | Select-Object -First 1; $$d = if ($$j.offline -or $$x -eq 10 -or $$x -eq 11) { 'offline' } elseif (-not $$i) { 'noitem' } elseif ($$i.detected -ne 'high') { 'nodisplay' } elseif (-not $$p) { 'noprereq' } elseif ($$p.met) { 'present' } elseif (-not $$p.installable) { 'notinstallable' } else { 'fetch' }; $$d + '|' + [string]$$i.detected + '|' + [string]$$p.met + '|' + [string]$$p.installable + '|' + [string]$$x"`
-    Pop $1
-    Pop $2
-    ; $2 = "<decision>|<detected>|<prereq met>|<prereq installable>|<dxr-get
-    ; exit>" plus a trailing newline. The last four are only for the log.
+    !insertmacro CatPrereqQuery "leia-sr" "leia-sr" "LeiaSR Runtime"
+    ; $2 = "<decision>|<detected>|<prereq met>|<prereq installable>|<action>|
+    ; <dxr-get exit>". Fields 2-6 are only for the log.
     ; "offline" = dxr-get could not read the catalog (exit 10/11, or its
     ; {"offline":true} document): the listing has no items, which is not "noitem".
-    ${WordReplace} "$2" "$\r" "" "+" $2
-    ${WordReplace} "$2" "$\n" "" "+" $2
     !insertmacro LsrField $2 1 $G_LeiaSRDecision
+    !insertmacro CatPrereqCheckFailed $G_LeiaSRDecision "LeiaSR decision" "LeiaSR runtime" "leia-sr"
+    ${If} $0 == "check failed"
+        Goto lsr_out
+    ${EndIf}
     !insertmacro LsrField $2 2 $R2
     !insertmacro LsrField $2 3 $R3
     !insertmacro LsrField $2 4 $R4
     ${If} $G_LeiaSRDecision == "offline"
-        !insertmacro LsrField $2 5 $R5
+        !insertmacro LsrField $2 6 $R5
         StrCpy $R5 "dxr-get list exit $R5"
         Goto lsr_offline
     ${EndIf}
@@ -1317,14 +1369,11 @@ Function LeiaSRViaCatalog
         StrCpy $R2 "the LeiaSR runtime is missing and the catalog cannot install it on this PC"
     ${ElseIf} $G_LeiaSRDecision == "noprereq"
         StrCpy $R2 "the catalog's leia-sr item names no LeiaSR Runtime prerequisite"
-    ${ElseIf} $G_LeiaSRDecision == "noitem"
-        StrCpy $R2 "the catalog has no leia-sr item"
     ${Else}
-        StrCpy $R2 "the catalog listing gave no answer (PowerShell exit $1, output '$2')"
+        StrCpy $R2 "the catalog has no leia-sr item"
     ${EndIf}
     ${BLog} "LeiaSR decision: $G_LeiaSRDecision - $R2."
-    ${If} $1 != 0
-    ${OrIf} $G_LeiaSRDecision != "fetch"
+    ${If} $G_LeiaSRDecision != "fetch"
         StrCpy $0 "catalog says: $G_LeiaSRDecision (exit $1)"
         Goto lsr_out
     ${EndIf}
@@ -1443,22 +1492,18 @@ Function LeiaConvRuntimeViaCatalog
         StrCpy $R5 "it could not be reached earlier in this run"
         Goto lcr_offline
     ${EndIf}
-    StrCpy $3 "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
-    ${IfNot} ${FileExists} $3
-        StrCpy $3 "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
-    ${EndIf}
-    nsExec::ExecToStack /TIMEOUT=120000 `"$3" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$ErrorActionPreference='SilentlyContinue'; $$o = & '$R1\dxr-get.exe' list --json --no-runtime 2>$$null | Out-String; $$x = $$LASTEXITCODE; $$j = $$o | ConvertFrom-Json; $$rows = if ($$j.items) { $$j.items } else { $$j }; $$s = $$rows | Where-Object { $$_.id -eq 'leia-sr' } | Select-Object -First 1; $$i = $$rows | Where-Object { $$_.id -eq 'leia-conversion' } | Select-Object -First 1; $$p = $$i.prerequisites | Where-Object { $$_.name -eq 'Leia conversion runtime' } | Select-Object -First 1; $$d = if ($$j.offline -or $$x -eq 10 -or $$x -eq 11) { 'offline' } elseif (-not $$i) { 'noitem' } elseif ($$s.detected -ne 'high') { 'nodisplay' } elseif (-not $$p) { 'noprereq' } elseif ($$p.met) { 'present' } elseif (-not $$p.installable) { 'notinstallable' } else { 'fetch' }; $$d + '|' + [string]$$s.detected + '|' + [string]$$p.met + '|' + [string]$$p.installable + '|' + [string]$$p.action + '|' + [string]$$x"`
-    Pop $1
-    Pop $2
+    !insertmacro CatPrereqQuery "leia-sr" "leia-conversion" "Leia conversion runtime"
     ; $2 = "<decision>|<leia-sr detected>|<prereq met>|<prereq installable>|
-    ; <prereq action>|<dxr-get exit>" plus a trailing newline. The last five
+    ; <prereq action>|<dxr-get exit>". The last five
     ; are only for the log ("offline": as in LeiaSRViaCatalog). The action is
     ; dxr-get's own word for what an install would do with the runtime:
     ; install, none, update, or keep (present, and held by the
     ; KeepExistingPrerequisites marker).
-    ${WordReplace} "$2" "$\r" "" "+" $2
-    ${WordReplace} "$2" "$\n" "" "+" $2
     !insertmacro LsrField $2 1 $G_LeiaConvRtDecision
+    !insertmacro CatPrereqCheckFailed $G_LeiaConvRtDecision "Leia conversion runtime decision" "Leia conversion runtime" "leia-conversion"
+    ${If} $0 == "check failed"
+        Goto lcr_out
+    ${EndIf}
     !insertmacro LsrField $2 2 $R2
     !insertmacro LsrField $2 3 $R3
     !insertmacro LsrField $2 4 $R4
@@ -1487,14 +1532,11 @@ Function LeiaConvRuntimeViaCatalog
         StrCpy $R2 "the Leia conversion runtime is missing and the catalog cannot install it on this PC"
     ${ElseIf} $G_LeiaConvRtDecision == "noprereq"
         StrCpy $R2 "the catalog's leia-conversion item names no Leia conversion runtime prerequisite"
-    ${ElseIf} $G_LeiaConvRtDecision == "noitem"
-        StrCpy $R2 "the catalog has no leia-conversion item"
     ${Else}
-        StrCpy $R2 "the catalog listing gave no answer (PowerShell exit $1, output '$2')"
+        StrCpy $R2 "the catalog has no leia-conversion item"
     ${EndIf}
     ${BLog} "Leia conversion runtime decision: $G_LeiaConvRtDecision - $R2."
-    ${If} $1 != 0
-    ${OrIf} $G_LeiaConvRtDecision != "fetch"
+    ${If} $G_LeiaConvRtDecision != "fetch"
         StrCpy $0 "catalog says: $G_LeiaConvRtDecision (exit $1)"
         Goto lcr_out
     ${EndIf}
@@ -2720,6 +2762,7 @@ Function .onInit
     InitPluginsDir
     File "/oname=$PLUGINSDIR\probe-zero-filled.ps1" "${__FILEDIR__}\probe-zero-filled.ps1"
     File "/oname=$PLUGINSDIR\runtime-holders.ps1" "${__FILEDIR__}\runtime-holders.ps1"
+    File "/oname=$PLUGINSDIR\catalog-prereq.ps1" "${__FILEDIR__}\catalog-prereq.ps1"
     StrCpy $G_ProbeMap ""
     !insertmacro ProbeAdd "DisplayXRMCP"
     !insertmacro ProbeAdd "DisplayXRGaussianSplat"

@@ -124,3 +124,10 @@ jobs:
         run: |
           python3 -m pip install --quiet pyyaml
           python3 -c "import yaml, glob; [yaml.safe_load(open(f)) for f in glob.glob('.github/workflows/*.yml')]"
+
+      - name: NSIS command strings fit NSIS_MAX_STRLEN
+        run: |
+          # Stock makensis holds every string in 1024 chars; a longer exec command is
+          # cut short at run time with no warning (bundle v2.9.57: the inlined
+          # leia-conversion catalog query, "Missing ]"). Long PowerShell goes in a .ps1.
+          python3 scripts/check_nsis_exec_strings.py
