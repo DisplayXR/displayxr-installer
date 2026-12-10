@@ -55,7 +55,9 @@ displayxr-installer/
 | `DisplayXR/displayxr-mcp` | `DisplayXRMCPSetup-*.exe` (Windows) | `gh release download $MCP_TAG --repo ...` |
 | `DisplayXR/displayxr-leia-conversion` | `DisplayXRLeiaConversionSetup-*.exe` (Windows), `displayxr-leia-conversion_*_amd64.deb` (Linux) — **only when `leia_plugin` ≥ v2.24.0** | `gh release download $LEIACONV_TAG --repo ...` |
 
-Components without a macOS `.pkg` today (Shell, Leia, MCP) are silently skipped on the macOS side. The bundle build picks them up automatically when their releases start carrying `.pkg` artifacts and the runtime repo's `components.sh` populates `COMPONENT_PKG_MACOS_<name>`.
+Components without a macOS `.pkg` today (Shell, Leia, MCP) are silently skipped on the macOS side.
+
+**Open Tracking on macOS** (`tracking_open`, `extract_tracking_open` in `build-bundle.sh`): embedded as an **unticked** choice, because it opens a camera. It is chained only when `versions.json` has a `tracking_open` pin (absent until the component's first versions-bump; no pin = skipped, not an error). The choice is ticked only when the provider's manifest is already on disk (a file test, not a receipt: a receipt outlives a removed component), and greyed out unless a runtime at least as new as the `MIN` in the component's own preinstall is already installed. That second rule is load-bearing: in a product archive every preinstall runs before any payload lands or any receipt is written, so the component's "runtime too old or missing" refusal would fail the whole bundle install on a first install. The bundle build picks them up automatically when their releases start carrying `.pkg` artifacts and the runtime repo's `components.sh` populates `COMPONENT_PKG_MACOS_<name>`.
 
 ## Build commands
 
