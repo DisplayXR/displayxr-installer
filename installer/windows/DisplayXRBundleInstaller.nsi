@@ -29,8 +29,9 @@
 ;   MODELVIEWER_EXE  filename of staged 3D model viewer demo installer
 ;   MEDIAPLAYER_EXE  filename of staged stereo media player demo installer
 ;   (DXR Avatar, DXR EarthView and DXR Model Builder are NOT staged: they are
-;   optional, unticked, and downloaded through the runtime's dxr-get when
-;   ticked - CatalogInstall. Only their pinned versions, AVATAR_VER /
+;   downloaded through the runtime's dxr-get when ticked - CatalogInstall.
+;   Avatar and EarthView are unticked by default; the Model Builder is ticked
+;   by default and skipped quietly when the PC is offline. Only their pinned versions, AVATAR_VER /
 ;   EARTHVIEW_VER / MODELBUILDER_VER, are passed.)
 ;   BUNDLE_STAGE     absolute path to dir containing the staged .exe files + LICENSE
 ;   OUTPUT_DIR       absolute path for OutFile
@@ -687,6 +688,7 @@ FunctionEnd
 ;--------------------------------
 Var G_CatId
 Var G_CatOffline   ; 1 once dxr-get reported no connection in this run
+Var G_CatQuietOffline ; 1 while a default-ticked item runs: offline = quiet skip, not a failure
 
 Function CatalogInstall
     Push $R1
@@ -744,6 +746,18 @@ Function CatalogInstall
     ${EndIf}
 
   ci_failed:
+    ; A default-ticked optional item (the Model Builder) on a PC without a
+    ; connection: the user did not ask for it, so its absence is not a failure.
+    ; No message box, no failure record, no exit code 3 - one log line, and
+    ; the way to add it later.
+    ${If} $G_CatQuietOffline == 1
+        ${If} $0 == 10
+        ${OrIf} $0 == 11
+            DetailPrint "$G_ChildHuman skipped: $R2. Add it later with: displayxr-cli catalog install $G_CatId"
+            ${BLog} "$G_ChildHuman: skipped (optional, default-ticked), $R2 (dxr-get exit $0); not counted as a failure."
+            Goto ci_done
+        ${EndIf}
+    ${EndIf}
     DetailPrint "ERROR: $G_ChildHuman was not installed: $R2 (dxr-get exit $0)."
     ${BLog} "$G_ChildHuman: FAILED, $R2 (dxr-get exit $0)."
     StrCpy $G_ChildFailures "$G_ChildFailures$G_ChildHuman=dxr-get $0; "
@@ -1755,10 +1769,12 @@ SectionGroup /e "Conversion providers" SecGrpConversion
     ; (/o) and not embedded: ticking it names the item to dxr-get, which is the
     ; only way the catalog installs a research item. Pre-ticked in .onInit when
     ; already installed, so an existing install keeps being updated.
-    Section /o "DXR Model Builder (research preview)" SecModelBuilder
+    Section "DXR Model Builder (research preview)" SecModelBuilder
+        StrCpy $G_CatQuietOffline 1
         !insertmacro CatalogDemoSection ${SecModelBuilder} "DXR Model Builder" "open-conversion-model-builder" \
             "DisplayXRModelBuilder" "Software\DisplayXR\ModelBuilders\open-model-builder" \
             $G_ModelBuilderInstalled $G_ModelBuilderVer "${MODELBUILDER_VER}"
+        StrCpy $G_CatQuietOffline 0
     SectionEnd
 SectionGroupEnd
 
@@ -2147,6 +2163,7 @@ Function .onInit
     StrCpy $G_EarthViewVer     ""
     StrCpy $G_ModelBuilderVer  ""
     StrCpy $G_CatOffline       0
+    StrCpy $G_CatQuietOffline  0
     StrCpy $G_LogStarted       0
     StrCpy $G_ExitCode         0
 
@@ -2240,8 +2257,10 @@ Function .onInit
         !insertmacro SelectSection ${SecOpenConv}
     ${EndIf}
 
-    ; Model builder — UNCHECKED by default (Section /o; downloaded when ticked).
-    ; Pre-checked when already installed, so it keeps being updated. Its
+    ; Model builder — TICKED by default (David, 2026-12-09; downloaded when
+    ; ticked, skipped when current, skipped quietly when offline). It builds
+    ; nothing by itself: a research model needs the user's own opt-in and
+    ; licence acceptance later. Also selected when already installed. Its
     ; installed marker for dxr-get is the ModelBuilders row's Version value,
     ; which its installer drops first and writes back after its files, just
     ; before the ARP values: an ARP key without that value is an install that
@@ -2317,7 +2336,7 @@ FunctionEnd
 LangString DESC_SecRuntime ${LANG_ENGLISH} "Core OpenXR runtime, service, and native compositors. Required by every other component."
 LangString DESC_SecShell   ${LANG_ENGLISH} "Spatial workspace + window manager for 3D apps. Multi-app layouts, chrome, file picker."
 LangString DESC_SecMcp     ${LANG_ENGLISH} "Claude / AI control adapter for DisplayXR. Required for the displayxr-mcp Tools experience."
-LangString DESC_SecModelBuilder ${LANG_ENGLISH} "Research preview, non-commercial use only. A tool that builds research-only 2D-to-3D models on this PC from their official files when you ask for one; it builds nothing by itself. Optional: downloaded from the DisplayXR Catalog when ticked (needs an internet connection)."
+LangString DESC_SecModelBuilder ${LANG_ENGLISH} "Research preview, non-commercial use only. A tool that builds research-only 2D-to-3D models on this PC from their official files when you ask for one; it builds nothing by itself. Downloaded from the DisplayXR Catalog (skipped if already current; skipped without an error when this PC is offline)."
 LangString DESC_SecOpenConv ${LANG_ENGLISH} "Open-model 2D-to-3D conversion provider: depth from images and video on ONNX Runtime/DirectML, for displays without a vendor conversion module. Models download on first use."
 !ifdef LEIACONV_EXE
 LangString DESC_SecLeiaConv ${LANG_ENGLISH} "2D-to-3D conversion from the display maker. Needs the Leia conversion runtime: downloaded from the DisplayXR Catalog when a Leia SR display is connected and it is missing, under the display maker's own licence."

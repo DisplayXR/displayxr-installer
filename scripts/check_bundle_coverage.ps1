@@ -103,7 +103,8 @@ $IntentionallyUnbundled = @{
 $CatalogOnWindows = @{
     avatar_demo    = 'avatar'
     earthview_demo = 'earthview'
-    # David, 2026-12-04: the model builder is an unticked row too. It is a
+    # David, 2026-12-04: the model builder is a download-on-tick row too
+    # (ticked by default since 2026-12-09, quiet skip when offline). It is a
     # research item (catalog research: true): dxr-get never installs it unless
     # it is named, and ticking the row is what names it.
     model_builder  = 'open-conversion-model-builder'
