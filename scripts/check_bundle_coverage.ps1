@@ -43,8 +43,9 @@
     quietly ship without the component.
 
     Windows has a second way to chain a component: DOWNLOAD-ON-TICK. A pin in
-    $CatalogOnWindows is not embedded in the .exe; its section is unticked by
-    default and, when ticked, runs the installed runtime's dxr-get to fetch it
+    $CatalogOnWindows is not embedded in the .exe; its section (ticked or not
+    by default, per component) runs, when ticked, the installed runtime's
+    dxr-get to fetch it
     from the signed DisplayXR Catalog (CatalogDemoSection / CatalogInstall in
     the .nsi). For those the check is: the .nsi calls CatalogDemoSection with
     that catalog id, and build-bundle.bat does NOT download it (embedding it as
@@ -87,7 +88,6 @@ $nsi    = Get-Content -Raw $nsiPath
 # next to the entry - a bare allowlist decays into "someone silenced the guard
 # once, and nobody remembers why".
 $IntentionallyUnbundled = @{
-    browser = 'Opt-in only (setup-displayxr --with browser): a full standalone browser is something a user asks for, not part of the display stack the default install lays down, so it must not ride the default install. Enrolling it in the default install / the desktop bundle is a separate decision (browser-pvt#120 D4). Its tags are vX.Y.Z from v1.0.0, validated by versions-bump like every other component.'
       cnsdk_services = 'Android only, and not installable by setup-displayxr at all: it pins the pair of CNSDK display-service APKs on the PRIVATE repo LeiaInc/CNSDK, fetched with LEIALOFT_GITHUB_TOKEN by build-android-bundle.yml to assemble the Android tablet bundle. The desktop bundle is Windows/macOS installers and has no Android lane to chain it into. This is the pin that made versions.json membership mean "desktop orchestrator installs it OR a platform bundle pins it".'
     camera_app = 'Android only. DXR Camera, DisplayXR/displayxr-camera: the 3D photo and video app for a device with a stereo camera pair. It ships one Android APK and no desktop installer, so there is nothing for the desktop bundle or setup-displayxr to chain. build-android-bundle.yml puts it in the Android tablet bundle and the Android installer app installs it by default (David, 2026-12-06).'
     leia_conversion = "CONDITIONAL, and not chained by this bundle: the pinned Leia SR plug-in (leia_plugin) is older than v$LeiaConversionMinPlugin and still carries the conversion provider itself, so its installer would take the provider registration back from the component (Windows) and the two packages conflict (Linux). The component is wired into every build script behind scripts/leia_conversion_gate.ps1 and is chained - and required - from the first bundle whose leia_plugin pin is >= v$LeiaConversionMinPlugin. Until then: setup-displayxr --with leia-conversion. It needs the display maker's conversion runtime, which has its own installer and is never fetched by DisplayXR."
@@ -108,12 +108,20 @@ $CatalogOnWindows = @{
     # research item (catalog research: true): dxr-get never installs it unless
     # it is named, and ticking the row is what names it.
     model_builder  = 'open-conversion-model-builder'
+    # David, 2026-12-09: the DXR Browser is now OFFERED by the Windows bundle,
+    # TICKED by default (quiet skip when offline, like the model builder). This
+    # reverses browser-pvt#120 D4, which kept the browser out of the default
+    # install ("opt-in only", setup-displayxr --with browser): it used to be in
+    # $IntentionallyUnbundled for that reason. Downloaded by dxr-get (~220 MB),
+    # never embedded in the .exe.
+    browser        = 'browser'
 }
 
-# Download-on-tick pins with NO macOS build, so build-bundle.sh has nothing to
+# Download-on-tick pins with no macOS .pkg, so build-bundle.sh has nothing to
 # chain: the macOS check is skipped for these (and only these), with the reason.
 # Every other $CatalogOnWindows pin is still embedded on macOS and checked there.
 $NotOnMacOS = @{
+    browser = 'Not chained by the macOS bundle (yet): the browser ships macOS as a .dmg (DisplayXR-Browser-X.Y.Z-mac-arm64.dmg), not a .pkg, so productbuild has no component package to embed, and a productbuild bundle cannot download. Users install it from the browser release. Windows-only in the bundle as of David, 2026-12-09.'
     model_builder = 'Windows and Linux only: the model builder (displayxr-conversion-open, model-builder-vX.Y.Z) ships DisplayXRModelBuilderSetup-*.exe and a Linux .deb/tarball, no macOS .pkg. The Linux tarball does not carry it either (unticked there means not in the tarball).'
 }
 
