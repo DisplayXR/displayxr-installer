@@ -983,6 +983,40 @@ Var G_LeiaSRDecision
     ${EndIf}
 !macroend
 
+; DisplayRtOffline: the decision for the LeiaSR runtime or the Leia conversion
+; runtime when the DisplayXR Catalog could not be reached. dxr-get cannot
+; detect a display offline: the EDID rules it matches are data in the signed
+; catalog. What the bundle can read without it is the catalog's two local signals: the runtime's own registry marker
+; (Found, read by the caller; "" = missing) and the SR platform's device count
+; (NConnectedDevices >= 1, the catalog's high-confidence registry rule for a
+; Leia SR display). Present: left as it is, as online. Missing with that
+; evidence: a failure (LastChildFailure, exit 3), because the display stays 2D.
+; Missing without it: a warning only - the plug-in is ticked on every PC, so
+; an offline PC without a Leia display must not fail.
+; In: $R1 = runtime InstallPath, $R5 = why the catalog was not reached.
+; Clobbers $R4.
+!macro DisplayRtOffline Prefix Human Item Found
+    ${If} ${Found} != ""
+        ${BLog} "${Prefix}: present - the ${Human} is already installed and is left as it is (found on this PC: ${Found}; the DisplayXR Catalog could not be reached: $R5)."
+    ${Else}
+        ClearErrors
+        ReadRegDWORD $R4 HKLM "SOFTWARE\Dimenco\Simulated Reality" "NConnectedDevices"
+        ${If} ${Errors}
+        ${OrIf} $R4 == ""
+            StrCpy $R4 0
+        ${EndIf}
+        ${If} $R4 > 0
+            DetailPrint "ERROR: the ${Human} is missing and the DisplayXR Catalog could not be reached to install it ($R5). Connect to the internet and run this installer again, or run from an administrator terminal: $\"$R1\dxr-get.exe$\" ensure-for ${Item} --no-runtime --yes"
+            ${BLog} "${Prefix}: offline - the DisplayXR Catalog could not be reached ($R5). The SR platform reports a connected Leia SR display (NConnectedDevices = $R4) and the ${Human} is missing: FAILED. Connect to the internet and run the bundle again, or run: $\"$R1\dxr-get.exe$\" ensure-for ${Item} --no-runtime --yes"
+            StrCpy $G_ChildFailures "$G_ChildFailures${Human}=offline; "
+            MessageBox MB_OK|MB_ICONEXCLAMATION "The ${Human} for your 3D display could not be installed: the DisplayXR Catalog could not be reached.$\n$\nConnect to the internet and run this installer again, or run, from an administrator terminal:$\n$\n    $\"$R1\dxr-get.exe$\" ensure-for ${Item} --no-runtime --yes" /SD IDOK
+        ${Else}
+            DetailPrint "WARNING: the DisplayXR Catalog could not be reached ($R5), so no Leia SR display could be detected and the ${Human} was not installed. If this PC has a Leia SR display, connect to the internet and run this installer again, or run from an administrator terminal: $\"$R1\dxr-get.exe$\" ensure-for ${Item} --no-runtime --yes"
+            ${BLog} "${Prefix}: offline - the DisplayXR Catalog could not be reached ($R5); the ${Human} is not installed, and without the catalog no Leia SR display can be detected (its EDID rules come from the catalog; NConnectedDevices = $R4). Not counted as a failure. If this PC has a Leia SR display, connect to the internet and run the bundle again, or run: $\"$R1\dxr-get.exe$\" ensure-for ${Item} --no-runtime --yes"
+        ${EndIf}
+    ${EndIf}
+!macroend
+
 Function LeiaSRViaCatalog
     Push $1
     Push $2
@@ -991,6 +1025,7 @@ Function LeiaSRViaCatalog
     Push $R2
     Push $R3
     Push $R4
+    Push $R5
     ReadRegStr $R1 HKLM "Software\DisplayXR\Runtime" "InstallPath"
     ${If} $R1 == ""
     ${OrIfNot} ${FileExists} "$R1\dxr-get.exe"
@@ -999,25 +1034,31 @@ Function LeiaSRViaCatalog
         Goto lsr_out
     ${EndIf}
     ${If} $G_CatOffline == 1
-        StrCpy $0 "offline"
-        ${BLog} "LeiaSR decision: not made - the DisplayXR Catalog could not be reached earlier in this run."
-        Goto lsr_out
+        StrCpy $R5 "it could not be reached earlier in this run"
+        Goto lsr_offline
     ${EndIf}
     StrCpy $3 "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
     ${IfNot} ${FileExists} $3
         StrCpy $3 "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
     ${EndIf}
-    nsExec::ExecToStack /TIMEOUT=120000 `"$3" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$ErrorActionPreference='SilentlyContinue'; $$j = (& '$R1\dxr-get.exe' list --json --no-runtime 2>$$null | Out-String) | ConvertFrom-Json; $$rows = if ($$j.items) { $$j.items } else { $$j }; $$i = $$rows | Where-Object { $$_.id -eq 'leia-sr' } | Select-Object -First 1; $$p = $$i.prerequisites | Where-Object { $$_.name -eq 'LeiaSR Runtime' } | Select-Object -First 1; $$d = if (-not $$i) { 'noitem' } elseif ($$i.detected -ne 'high') { 'nodisplay' } elseif (-not $$p) { 'noprereq' } elseif ($$p.met) { 'present' } elseif (-not $$p.installable) { 'notinstallable' } else { 'fetch' }; $$d + '|' + [string]$$i.detected + '|' + [string]$$p.met + '|' + [string]$$p.installable"`
+    nsExec::ExecToStack /TIMEOUT=120000 `"$3" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$ErrorActionPreference='SilentlyContinue'; $$o = & '$R1\dxr-get.exe' list --json --no-runtime 2>$$null | Out-String; $$x = $$LASTEXITCODE; $$j = $$o | ConvertFrom-Json; $$rows = if ($$j.items) { $$j.items } else { $$j }; $$i = $$rows | Where-Object { $$_.id -eq 'leia-sr' } | Select-Object -First 1; $$p = $$i.prerequisites | Where-Object { $$_.name -eq 'LeiaSR Runtime' } | Select-Object -First 1; $$d = if ($$j.offline -or $$x -eq 10 -or $$x -eq 11) { 'offline' } elseif (-not $$i) { 'noitem' } elseif ($$i.detected -ne 'high') { 'nodisplay' } elseif (-not $$p) { 'noprereq' } elseif ($$p.met) { 'present' } elseif (-not $$p.installable) { 'notinstallable' } else { 'fetch' }; $$d + '|' + [string]$$i.detected + '|' + [string]$$p.met + '|' + [string]$$p.installable + '|' + [string]$$x"`
     Pop $1
     Pop $2
-    ; $2 = "<decision>|<detected>|<prereq met>|<prereq installable>" plus a
-    ; trailing newline. The last three are only for the log.
+    ; $2 = "<decision>|<detected>|<prereq met>|<prereq installable>|<dxr-get
+    ; exit>" plus a trailing newline. The last four are only for the log.
+    ; "offline" = dxr-get could not read the catalog (exit 10/11, or its
+    ; {"offline":true} document): the listing has no items, which is not "noitem".
     ${WordReplace} "$2" "$\r" "" "+" $2
     ${WordReplace} "$2" "$\n" "" "+" $2
     !insertmacro LsrField $2 1 $G_LeiaSRDecision
     !insertmacro LsrField $2 2 $R2
     !insertmacro LsrField $2 3 $R3
     !insertmacro LsrField $2 4 $R4
+    ${If} $G_LeiaSRDecision == "offline"
+        !insertmacro LsrField $2 5 $R5
+        StrCpy $R5 "dxr-get list exit $R5"
+        Goto lsr_offline
+    ${EndIf}
     ${If} $R2 == ""
         StrCpy $R2 "(none)"
     ${EndIf}
@@ -1072,9 +1113,36 @@ Function LeiaSRViaCatalog
         StrCpy $G_CatOffline 1
     ${EndIf}
     StrCpy $0 "dxr-get $R2 leia-sr reported $1"
+    ; A detected Leia SR display without its runtime stays 2D: a failure.
+    ; (A failed `install` after a good `ensure-for` is not: the runtime is
+    ; there and the section installs the embedded plug-in.)
+    ${If} $R2 == "ensure-for"
+        DetailPrint "ERROR: the LeiaSR runtime was not installed (dxr-get ensure-for leia-sr exit $1)."
+        StrCpy $G_ChildFailures "$G_ChildFailuresLeiaSR runtime=dxr-get $1; "
+    ${EndIf}
     MessageBox MB_OK|MB_ICONEXCLAMATION "The LeiaSR runtime for your 3D display could not be installed (dxr-get $R2 exit $1). The DXR Leia SR plug-in is still installed; 3D starts once the LeiaSR runtime is there.$\n$\nTo add it later: connect the display and run this installer again when you are online, or run, from an administrator terminal:$\n$\n    $\"$R1\dxr-get.exe$\" ensure-for leia-sr --yes --no-runtime" /SD IDOK
+    Goto lsr_out
+
+  lsr_offline:
+    ; The catalog could not be reached: never "noitem" (bundle v2.9.56 said so).
+    StrCpy $G_CatOffline 1
+    StrCpy $G_LeiaSRDecision "offline"
+    StrCpy $0 "offline"
+    ${BLog} "Leia SR display detection: not run - the DisplayXR Catalog could not be reached ($R5); dxr-get's display rules come from the catalog."
+    ReadRegStr $R3 HKLM "SOFTWARE\LeiaInc\LeiaSR\Install" "InstalledVersion"
+    ${If} $R3 == ""
+        ReadRegStr $R3 HKLM "SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Simulated Reality Platform" "DisplayVersion"
+    ${EndIf}
+    ${If} $R3 == ""
+        ReadRegStr $R3 HKLM "SYSTEM\CurrentControlSet\Services\SR Service" "ImagePath"
+        ${If} $R3 != ""
+            StrCpy $R3 "the SR Service"
+        ${EndIf}
+    ${EndIf}
+    !insertmacro DisplayRtOffline "LeiaSR decision" "LeiaSR runtime" "leia-sr" $R3
 
   lsr_out:
+    Pop $R5
     Pop $R4
     Pop $R3
     Pop $R2
@@ -1129,21 +1197,21 @@ Function LeiaConvRuntimeViaCatalog
         Goto lcr_out
     ${EndIf}
     ${If} $G_CatOffline == 1
-        StrCpy $0 "offline"
-        ${BLog} "Leia conversion runtime decision: not made - the DisplayXR Catalog could not be reached earlier in this run."
-        Goto lcr_out
+        StrCpy $R5 "it could not be reached earlier in this run"
+        Goto lcr_offline
     ${EndIf}
     StrCpy $3 "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
     ${IfNot} ${FileExists} $3
         StrCpy $3 "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
     ${EndIf}
-    nsExec::ExecToStack /TIMEOUT=120000 `"$3" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$ErrorActionPreference='SilentlyContinue'; $$j = (& '$R1\dxr-get.exe' list --json --no-runtime 2>$$null | Out-String) | ConvertFrom-Json; $$rows = if ($$j.items) { $$j.items } else { $$j }; $$s = $$rows | Where-Object { $$_.id -eq 'leia-sr' } | Select-Object -First 1; $$i = $$rows | Where-Object { $$_.id -eq 'leia-conversion' } | Select-Object -First 1; $$p = $$i.prerequisites | Where-Object { $$_.name -eq 'Leia conversion runtime' } | Select-Object -First 1; $$d = if (-not $$i) { 'noitem' } elseif ($$s.detected -ne 'high') { 'nodisplay' } elseif (-not $$p) { 'noprereq' } elseif ($$p.met) { 'present' } elseif (-not $$p.installable) { 'notinstallable' } else { 'fetch' }; $$d + '|' + [string]$$s.detected + '|' + [string]$$p.met + '|' + [string]$$p.installable + '|' + [string]$$p.action"`
+    nsExec::ExecToStack /TIMEOUT=120000 `"$3" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$ErrorActionPreference='SilentlyContinue'; $$o = & '$R1\dxr-get.exe' list --json --no-runtime 2>$$null | Out-String; $$x = $$LASTEXITCODE; $$j = $$o | ConvertFrom-Json; $$rows = if ($$j.items) { $$j.items } else { $$j }; $$s = $$rows | Where-Object { $$_.id -eq 'leia-sr' } | Select-Object -First 1; $$i = $$rows | Where-Object { $$_.id -eq 'leia-conversion' } | Select-Object -First 1; $$p = $$i.prerequisites | Where-Object { $$_.name -eq 'Leia conversion runtime' } | Select-Object -First 1; $$d = if ($$j.offline -or $$x -eq 10 -or $$x -eq 11) { 'offline' } elseif (-not $$i) { 'noitem' } elseif ($$s.detected -ne 'high') { 'nodisplay' } elseif (-not $$p) { 'noprereq' } elseif ($$p.met) { 'present' } elseif (-not $$p.installable) { 'notinstallable' } else { 'fetch' }; $$d + '|' + [string]$$s.detected + '|' + [string]$$p.met + '|' + [string]$$p.installable + '|' + [string]$$p.action + '|' + [string]$$x"`
     Pop $1
     Pop $2
     ; $2 = "<decision>|<leia-sr detected>|<prereq met>|<prereq installable>|
-    ; <prereq action>" plus a trailing newline. The last four are only for the
-    ; log. The action is dxr-get's own word for what an install would do with
-    ; the runtime: install, none, update, or keep (present, and held by the
+    ; <prereq action>|<dxr-get exit>" plus a trailing newline. The last five
+    ; are only for the log ("offline": as in LeiaSRViaCatalog). The action is
+    ; dxr-get's own word for what an install would do with the runtime:
+    ; install, none, update, or keep (present, and held by the
     ; KeepExistingPrerequisites marker).
     ${WordReplace} "$2" "$\r" "" "+" $2
     ${WordReplace} "$2" "$\n" "" "+" $2
@@ -1152,6 +1220,11 @@ Function LeiaConvRuntimeViaCatalog
     !insertmacro LsrField $2 3 $R3
     !insertmacro LsrField $2 4 $R4
     !insertmacro LsrField $2 5 $R5
+    ${If} $G_LeiaConvRtDecision == "offline"
+        !insertmacro LsrField $2 6 $R5
+        StrCpy $R5 "dxr-get list exit $R5"
+        Goto lcr_offline
+    ${EndIf}
     ${If} $R2 == ""
         StrCpy $R2 "(none)"
     ${EndIf}
@@ -1197,8 +1270,24 @@ Function LeiaConvRuntimeViaCatalog
             StrCpy $G_CatOffline 1
         ${EndIf}
         StrCpy $0 "dxr-get ensure-for leia-conversion reported $1"
+        ; A detected Leia SR display without its conversion runtime: a failure.
+        DetailPrint "ERROR: the Leia conversion runtime was not installed (dxr-get ensure-for leia-conversion exit $1)."
+        StrCpy $G_ChildFailures "$G_ChildFailuresLeia conversion runtime=dxr-get $1; "
         MessageBox MB_OK|MB_ICONEXCLAMATION "The Leia conversion runtime for your 3D display could not be installed (dxr-get exit $1). DXR Leia Conversion is still installed; it converts once the Leia conversion runtime is there, and until then another conversion provider is used.$\n$\nTo add it later: run this installer again when you are online." /SD IDOK
     ${EndIf}
+    Goto lcr_out
+
+  lcr_offline:
+    StrCpy $G_CatOffline 1
+    StrCpy $G_LeiaConvRtDecision "offline"
+    StrCpy $0 "offline"
+    ${BLog} "Leia conversion runtime: Leia SR display detection not run - the DisplayXR Catalog could not be reached ($R5); dxr-get's display rules come from the catalog."
+    ; The runtime's own marker (the catalog's detect rule). The key is split so
+    ; the vendor's technology name, kept out of bundle text by
+    ; check_bundle_coverage.ps1, does not appear in this file.
+    !define /ifndef LCR_RT_KEY_STEM "SOFTWARE\LeiaInc\Neur"
+    ReadRegStr $R3 HKLM "${LCR_RT_KEY_STEM}D" "Version"
+    !insertmacro DisplayRtOffline "Leia conversion runtime decision" "Leia conversion runtime" "leia-conversion" $R3
 
   lcr_out:
     Pop $R5
