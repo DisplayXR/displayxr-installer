@@ -194,6 +194,15 @@ check); the Linux tarball does not carry it.
   uninstall key on the fixed ARP key names (`DisplayXRShell`, `DisplayXRLeiaSR`, ...) and section
   ids (`SecLeia`, ...), never on a label, so a rename never changes behaviour. Keep it that way.
 
+- **Every Windows section shows its component's logo on the install page** (`ComponentLogo` /
+  `ShowLogo` in the `.nsi`, "Component logos"). A new section needs one `!insertmacro
+  ComponentLogo` line after its `SkipIfRuntimeFailed`, a source PNG in
+  `installer/windows/assets/logos/<key>.png` (the component's own art), the committed BMP from
+  `python3 scripts/make_logo_bmps.py` (72 px, flattened onto the page colour; `--check` says when
+  one is stale), and a `LogoFile` line in `InstFilesShowLogo`. A `CatalogDemoSection` row gets
+  its logo by catalog id, so its PNG is named after that id. A missing BMP fails `makensis`; a
+  missing `LogoFile` line only leaves the previous logo up.
+
 - **Don't strip ad-hoc signatures** from macOS dylibs when re-wrapping the runtime `.pkg`. `pkgutil --expand` / `pkgutil --flatten` preserve signatures by default; do NOT add `install_name_tool` or `codesign --remove-signature` to the build flow. Regression of `DisplayXR/displayxr-runtime#279` would SIGKILL the installed runtime at `dlopen`. The build script verifies the runtime payload's presence after re-wrap; extend that check if you change the rewrap flow.
 - **Don't auto-fire `publish-bundle.yml`.** It's `workflow_dispatch` for a reason (compat-test gate). The `assert-versions-in-sync` job exists to *fail-fast* on drift, not to repair pins.
 - **Signing: the .exe post-hoc, the .pkg in CI — and the build never re-signs a component.**
