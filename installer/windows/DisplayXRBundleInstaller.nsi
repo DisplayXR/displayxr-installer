@@ -983,10 +983,10 @@ Var G_LeiaSRDecision
     ${EndIf}
 !macroend
 
-; LeiaRtOffline: the decision for a Leia runtime when the DisplayXR Catalog
-; could not be reached. dxr-get cannot detect a display offline: the EDID rules
-; it matches are data in the signed catalog. What the bundle can read without
-; it is the catalog's two local signals: the runtime's own registry marker
+; DisplayRtOffline: the decision for the LeiaSR runtime or the Leia conversion
+; runtime when the DisplayXR Catalog could not be reached. dxr-get cannot
+; detect a display offline: the EDID rules it matches are data in the signed
+; catalog. What the bundle can read without it is the catalog's two local signals: the runtime's own registry marker
 ; (Found, read by the caller; "" = missing) and the SR platform's device count
 ; (NConnectedDevices >= 1, the catalog's high-confidence registry rule for a
 ; Leia SR display). Present: left as it is, as online. Missing with that
@@ -995,7 +995,7 @@ Var G_LeiaSRDecision
 ; an offline PC without a Leia display must not fail.
 ; In: $R1 = runtime InstallPath, $R5 = why the catalog was not reached.
 ; Clobbers $R4.
-!macro LeiaRtOffline Prefix Human Item Found
+!macro DisplayRtOffline Prefix Human Item Found
     ${If} ${Found} != ""
         ${BLog} "${Prefix}: present - the ${Human} is already installed and is left as it is (found on this PC: ${Found}; the DisplayXR Catalog could not be reached: $R5)."
     ${Else}
@@ -1139,7 +1139,7 @@ Function LeiaSRViaCatalog
             StrCpy $R3 "the SR Service"
         ${EndIf}
     ${EndIf}
-    !insertmacro LeiaRtOffline "LeiaSR decision" "LeiaSR runtime" "leia-sr" $R3
+    !insertmacro DisplayRtOffline "LeiaSR decision" "LeiaSR runtime" "leia-sr" $R3
 
   lsr_out:
     Pop $R5
@@ -1287,7 +1287,7 @@ Function LeiaConvRuntimeViaCatalog
     ; check_bundle_coverage.ps1, does not appear in this file.
     !define /ifndef LCR_RT_KEY_STEM "SOFTWARE\LeiaInc\Neur"
     ReadRegStr $R3 HKLM "${LCR_RT_KEY_STEM}D" "Version"
-    !insertmacro LeiaRtOffline "Leia conversion runtime decision" "Leia conversion runtime" "leia-conversion" $R3
+    !insertmacro DisplayRtOffline "Leia conversion runtime decision" "Leia conversion runtime" "leia-conversion" $R3
 
   lcr_out:
     Pop $R5
