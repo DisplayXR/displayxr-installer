@@ -26,16 +26,16 @@ Version 1 of the bundle ships unsigned. SmartScreen / Gatekeeper show a one-time
 | Component | macOS | Windows | Linux |
 |---|---|---|---|
 | DisplayXR Runtime | ✅ | ✅ | ✅ |
-| DisplayXR Shell | — (Windows-only today) | ✅ | — |
-| Leia SR Plug-in | — (Windows-only, vendor SDK) | ✅ | ✅ |
+| DisplayXR Shell | ✅ (Apple silicon, macOS 15+) | ✅ | — |
+| Leia SR Plug-in | ✅ (Apple silicon; greyed out while an installed runtime is older than the plug-in's floor) | ✅ | ✅ |
 | Leia conversion (2D→3D conversion from the display maker) | — (no macOS build) | ⏳ from the first bundle whose Leia SR plug-in is ≥ 2.24.0 | ⏳ same rule |
-| MCP Tools | — (Windows-only today) | ✅ | — |
+| MCP Tools | ✅ (offered on the macOS versions its binary supports: 26+ for v0.6.1) | ✅ | — |
 | Open Conversion provider (open-model 2D→3D) | — (no macOS build today) | ✅ | ⏳ ships a per-user tarball, not a `.deb` |
 | Demos: DXR Splat Viewer, DXR Model Viewer, DXR Media Player | ✅ | ✅ | ✅ |
 | Optional demos: DXR Avatar, DXR EarthView — offered **unticked** (ticked when already installed, so an install keeps updating) | ✅ embedded, unticked | ✅ **downloaded when ticked** (not embedded) | — not in the tarball; the README says where to get the `.deb`s |
 | DXR Model Builder (research preview, non-commercial) — **ticked by default**; skipped when current, skipped without an error when offline | — (no macOS build) | ✅ **downloaded when ticked** (not embedded) | — not in the tarball |
 
-macOS users get a runtime-only install today; additional components join the bundle as they publish `.pkg` artifacts.
+On macOS the Shell, the Leia SR plug-in and MCP Tools are ticked by default, as on Windows; a component whose binaries cannot run on the Mac is shown greyed out. Other components join the macOS bundle as they publish `.pkg` artifacts.
 
 The exact version pins for each release live in [`versions.json`](versions.json) at the tagged commit.
 
