@@ -192,6 +192,7 @@ ShowUninstDetails show
 !include "FileFunc.nsh"
 !include "Sections.nsh"
 !include "WordFunc.nsh"
+!include "nsDialogs.nsh"
 !insertmacro VersionCompare
 
 !define MUI_ABORTWARNING
@@ -222,6 +223,14 @@ ShowUninstDetails show
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_LICENSE "${BUNDLE_STAGE}\LICENSE"
 !insertmacro MUI_PAGE_COMPONENTS
+; Third-party licences (displayxr-runtime#2979): one page per display-maker
+; runtime that THIS run would install and whose licence is not accepted on this
+; PC yet, each with an unticked "I agree" box. Every other run skips them.
+; See "Third-party licences" below.
+Page custom LicPre1 LicLeave1
+!ifdef LEIACONV_EXE
+Page custom LicPre2 LicLeave2
+!endif
 ; Install page: the logo band (InstFilesShowLogo, see "Component logos").
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW InstFilesShowLogo
 !insertmacro MUI_PAGE_INSTFILES
@@ -1103,6 +1112,29 @@ FunctionEnd
 ; In:  $G_ChildHuman (name), $G_CatId (catalog item id)
 ; Out: $0 = dxr-get's exit code, or "no-dxr-get" / "timeout" / "error"
 ;--------------------------------
+; Third-party licences: names and state (see "Third-party licences" below).
+!define LIC_NAME1 "LeiaSR Runtime"
+!define LIC_NAME2 "Leia conversion runtime"
+Var G_LicArgs          ; install time: the acceptances, then --front-end/--accepted-by ("" = none)
+Var G_LicNotAccepted   ; "<name>; " for each prerequisite left out for its licence
+Var G_LicCurName       ; LicencePage in: the prerequisite's name
+Var G_LicCurState      ; LicencePage in: "show" (text in G_LicCurFile) or "error"; out: "error" if the text could not be loaded
+Var G_LicCurWhy        ; LicencePage in: why there is no text ("error")
+Var G_LicCurUrl        ; LicencePage in: where the catalog says the licence is published
+Var G_LicCurFile       ; LicencePage in: the verified text, UTF-16 LE
+Var G_LicCurChk        ; LicencePage out: the checkbox
+!macro LIC_SLOT_VARS N
+Var G_Lic${N}State     ; "" = not checked, "none" = no page, "show" = text shown, "error" = page without text
+Var G_Lic${N}Why       ; why "none" / "error", for the log
+Var G_Lic${N}Sha       ; the hash the page offers to accept
+Var G_Lic${N}Url
+Var G_Lic${N}Agreed    ; 1 = its box was ticked when Next was clicked
+!macroend
+!insertmacro LIC_SLOT_VARS 1
+!ifdef LEIACONV_EXE
+!insertmacro LIC_SLOT_VARS 2
+!endif
+
 Var G_CatId
 Var G_CatOffline   ; 1 once dxr-get reported no connection in this run
 Var G_CatQuietOffline ; 1 while a default-ticked item (Model Builder, Browser) runs: offline = quiet skip, not a failure
@@ -1126,12 +1158,21 @@ Function CatalogInstall
 
     StrCpy $G_ChildRan 1
     DetailPrint "Downloading $G_ChildHuman from the DisplayXR Catalog (dxr-get install $G_CatId)..."
-    ${BLog} "$G_ChildHuman: running $\"$R1\dxr-get.exe$\" install $G_CatId --yes --no-runtime --no-start-service"
-    nsExec::ExecToLog /TIMEOUT=600000 '"$R1\dxr-get.exe" install $G_CatId --yes --no-runtime --no-start-service'
+    ${BLog} "$G_ChildHuman: running $\"$R1\dxr-get.exe$\" install $G_CatId --yes --no-runtime --no-start-service$G_LicArgs"
+    nsExec::ExecToLog /TIMEOUT=600000 '"$R1\dxr-get.exe" install $G_CatId --yes --no-runtime --no-start-service$G_LicArgs'
     Pop $0
     ${If} $0 == 0
         DetailPrint "$G_ChildHuman - done."
         ${BLog} "$G_ChildHuman: installed (dxr-get exit code 0)."
+        Goto ci_done
+    ${EndIf}
+    ; 44: it would install third-party software whose licence is not accepted.
+    ; A skip, not a failure (see "Third-party licences"); the Dashboard and the
+    ; CLI show that licence and ask.
+    ${If} $0 == 44
+        StrCpy $G_LicNotAccepted "$G_LicNotAccepted$G_ChildHuman (a prerequisite's licence); "
+        DetailPrint "$G_ChildHuman was not installed: it installs third-party software whose licence must be accepted first. Install it from the DisplayXR Dashboard (Apps) or with: displayxr-cli catalog install $G_CatId (both show the licence and ask). This is not an error."
+        ${BLog} "$G_ChildHuman: NOT installed, a prerequisite's licence is not accepted (dxr-get exit 44). Not counted as a failure. To accept it: displayxr-cli catalog install $G_CatId, or the Dashboard."
         Goto ci_done
     ${EndIf}
 
@@ -1191,6 +1232,352 @@ Function CatalogInstall
 FunctionEnd
 
 ;--------------------------------
+; Third-party licences (displayxr-runtime#2979; dxr-get.md, "Third-party
+; licence acceptance").
+;
+; The LeiaSR runtime and the Leia conversion runtime are the display maker's
+; software. dxr-get installs them with their own installers, run silently, so
+; their own licence screens never appear; it therefore refuses to run such an
+; installer (exit 44, before anything is downloaded) until that exact licence
+; text is accepted: --accept-license "<name>=<sha256 of the text>", or an
+; acceptance already recorded on this PC for that same hash.
+;
+; WHERE THE BUNDLE ASKS. A licence page must come before the install page, but
+; the dxr-get.exe the install uses is laid down by the runtime child DURING the
+; install. So the bundle carries its own copy (dxr-get.exe, the asset of the
+; pinned runtime release, staged by build-bundle.bat) and, after the
+; components page, asks it - the same engine and the same signed catalog the
+; install asks a minute later - whether this run would install that runtime
+; (its section ticked, a Leia SR display detected, the runtime missing and
+; installable) and whether its licence still needs accepting. Only then is its
+; page shown: the text from `dxr-get terms`, checked against the catalog's hash
+; again by catalog-terms.ps1, and an UNTICKED "I agree" box. Every other run,
+; including an upgrade on a PC that already has the runtime, shows nothing.
+;
+; ACCEPTING = ticking the box. The install then passes
+;   --accept-license "<name>=<sha256>" --front-end bundle --accepted-by "<user>"
+; to the dxr-get calls that install the runtime. dxr-get records the
+; acceptance and establishes who accepted itself; --accepted-by is a hint.
+; DECLINING = leaving it unticked: that runtime is not installed, which the
+; details and the install log say, with how to accept it later; everything
+; else installs. A SILENT run (/S) accepts only what /ACCEPT_LICENSES names,
+; the runtime installer's switch:
+;   /ACCEPT_LICENSES="LeiaSR Runtime=<sha256>,Leia conversion runtime=<sha256>"
+; (the whole switch in quotes works too; names other than these two are
+; ignored). Without it: skipped and logged. An interactive run ignores the
+; switch: there the pages decide.
+;
+; NOT A FAILURE. A licence not accepted leaves the exit code alone (0 when
+; nothing else failed) and adds nothing to LastChildFailure: it is the user's
+; decision, or the unattended caller's, and nothing that was asked for failed.
+; A non-zero code would make deployment tools retry, or flag, a PC whose
+; install did exactly what it was told. The install log ends with what was
+; left out and why.
+;--------------------------------
+; (The names and variables are declared above CatalogInstall, which uses them.)
+
+; LicAddPair: in: name, then sha256 on top of the stack (push the name first).
+; Appends ` --accept-license "<name>=<sha>"` to $G_LicArgs when the name has no
+; double quote and the hash is exactly 64 hex digits; otherwise drops it, logged.
+Function LicAddPair
+    Exch $1 ; sha
+    Exch
+    Exch $0 ; name
+    Push $2
+    Push $3
+    StrLen $2 $1
+    StrCmp $2 64 0 lic_ap_bad
+    StrCmp $0 "" lic_ap_bad
+    StrCpy $2 0
+  lic_ap_hex:
+    StrCpy $3 $1 1 $2
+    StrCmp $3 "" lic_ap_name
+    Push $3
+    Call LicIsHex
+    Pop $3
+    StrCmp $3 1 0 lic_ap_bad
+    IntOp $2 $2 + 1
+    Goto lic_ap_hex
+  lic_ap_name:
+    StrCpy $2 0
+  lic_ap_q:
+    StrCpy $3 $0 1 $2
+    StrCmp $3 "" lic_ap_ok
+    StrCmp $3 '"' lic_ap_bad
+    IntOp $2 $2 + 1
+    Goto lic_ap_q
+  lic_ap_ok:
+    StrCpy $G_LicArgs '$G_LicArgs --accept-license "$0=$1"'
+    ${BLog} "Third-party licences: accepting $0 (sha256 $1)."
+    Goto lic_ap_done
+  lic_ap_bad:
+    ${BLog} "Third-party licences: a malformed acceptance is ignored (name '$0', sha256 '$1'): it needs <name>=<64 hex digits>."
+  lic_ap_done:
+    Pop $3
+    Pop $2
+    Pop $0
+    Pop $1
+FunctionEnd
+
+; LicIsHex: in: one character on the stack. out: 1 when it is a hex digit, else 0.
+Function LicIsHex
+    Exch $0
+    Push $1
+    Push $2
+    StrCpy $1 0
+  lic_ih_loop:
+    StrCpy $2 "0123456789abcdefABCDEF" 1 $1
+    StrCmp $2 "" lic_ih_no
+    StrCmp $2 $0 lic_ih_yes
+    IntOp $1 $1 + 1
+    Goto lic_ih_loop
+  lic_ih_yes:
+    StrCpy $0 1
+    Goto lic_ih_done
+  lic_ih_no:
+    StrCpy $0 0
+  lic_ih_done:
+    Pop $2
+    Pop $1
+    Exch $0
+FunctionEnd
+
+; LicQuotedAccept: in: the command line on the stack. out: the value of a
+; switch given whole in quotes ("/ACCEPT_LICENSES=a b=..."), up to its closing
+; quote, or "". GetOptions does not look inside quotes.
+Function LicQuotedAccept
+    Exch $0
+    Push $1
+    Push $2
+    Push $3
+    StrCpy $1 0
+    StrCpy $3 ""
+  lic_qa_loop:
+    StrCpy $2 $0 1 $1
+    StrCmp $2 "" lic_qa_done
+    StrCpy $2 $0 18 $1
+    ${If} $2 == '"/ACCEPT_LICENSES='
+        IntOp $1 $1 + 18
+        StrCpy $3 $0 "" $1
+        StrCpy $1 0
+      lic_qa_end:
+        StrCpy $2 $3 1 $1
+        StrCmp $2 "" lic_qa_cut
+        StrCmp $2 '"' lic_qa_cut
+        IntOp $1 $1 + 1
+        Goto lic_qa_end
+      lic_qa_cut:
+        StrCpy $3 $3 $1
+        Goto lic_qa_done
+    ${EndIf}
+    IntOp $1 $1 + 1
+    Goto lic_qa_loop
+  lic_qa_done:
+    StrCpy $0 $3
+    Pop $3
+    Pop $2
+    Pop $1
+    Exch $0
+FunctionEnd
+
+; LicParseAccept: in: the /ACCEPT_LICENSES value on the stack
+; ("name=sha,name=sha"). Each pair is split at its LAST '='; a pair naming
+; one of this bundle's two prerequisites goes to LicAddPair, any other is
+; logged and ignored (it keeps the dxr-get command lines short).
+Function LicParseAccept
+    Exch $0
+    Push $1
+    Push $2
+    Push $3
+    Push $4
+  lic_pa_next:
+    StrCmp $0 "" lic_pa_done
+    StrCpy $2 0
+  lic_pa_comma:
+    StrCpy $3 $0 1 $2
+    StrCmp $3 "" lic_pa_split
+    StrCmp $3 "," lic_pa_split
+    IntOp $2 $2 + 1
+    Goto lic_pa_comma
+  lic_pa_split:
+    StrCpy $1 $0 $2
+    IntOp $2 $2 + 1
+    StrCpy $0 $0 "" $2
+  lic_pa_lt:
+    StrCpy $3 $1 1
+    StrCmp $3 " " 0 lic_pa_rt
+    StrCpy $1 $1 "" 1
+    Goto lic_pa_lt
+  lic_pa_rt:
+    StrCpy $3 $1 1 -1
+    StrCmp $3 " " 0 lic_pa_last
+    StrCpy $1 $1 -1
+    Goto lic_pa_rt
+  lic_pa_last:
+    StrCmp $1 "" lic_pa_next
+    StrLen $2 $1
+  lic_pa_eq:
+    IntOp $2 $2 - 1
+    IntCmp $2 0 lic_pa_bad lic_pa_bad
+    StrCpy $3 $1 1 $2
+    StrCmp $3 "=" 0 lic_pa_eq
+    StrCpy $3 $1 $2
+    IntOp $2 $2 + 1
+    StrCpy $4 $1 "" $2
+    ${If} $3 == "${LIC_NAME1}"
+    ${OrIf} $3 == "${LIC_NAME2}"
+        Push $3
+        Push $4
+        Call LicAddPair
+    ${Else}
+        ${BLog} "Third-party licences: /ACCEPT_LICENSES names '$3', which this bundle does not install; ignored."
+    ${EndIf}
+    Goto lic_pa_next
+  lic_pa_bad:
+    ${BLog} "Third-party licences: /ACCEPT_LICENSES entry without <name>=<sha256> is ignored: $1"
+    Goto lic_pa_next
+  lic_pa_done:
+    Pop $4
+    Pop $3
+    Pop $2
+    Pop $1
+    Pop $0
+FunctionEnd
+
+; LicSessionUser: out (stack): DOMAIN\user signed in to the session this
+; installer runs in (the person at the wizard, also when an administrator's
+; password elevated it), or "". Only --accepted-by's hint: dxr-get finds the
+; user itself for the record.
+Function LicSessionUser
+    Push $0
+    Push $1
+    Push $2
+    Push $3
+    Push $4
+    StrCpy $0 ""
+    System::Call 'wtsapi32::WTSQuerySessionInformationW(p 0, i -1, i 5, *p .r1, *i .r2) i .r3'
+    ${If} $3 != 0
+        System::Call 'kernel32::lstrcpynW(w .r4, p r1, i 256)'
+        System::Call 'wtsapi32::WTSFreeMemory(p r1)'
+        StrCpy $0 $4
+        System::Call 'wtsapi32::WTSQuerySessionInformationW(p 0, i -1, i 7, *p .r1, *i .r2) i .r3'
+        ${If} $3 != 0
+            System::Call 'kernel32::lstrcpynW(w .r4, p r1, i 256)'
+            System::Call 'wtsapi32::WTSFreeMemory(p r1)'
+            ${If} $4 != ""
+            ${AndIf} $0 != ""
+                StrCpy $0 "$4\$0"
+            ${EndIf}
+        ${EndIf}
+    ${EndIf}
+    ; It goes inside a quoted argument: a value that could end it is dropped.
+    StrCpy $1 0
+  lic_su_q:
+    StrCpy $2 $0 1 $1
+    StrCmp $2 "" lic_su_done
+    StrCmp $2 '"' 0 +3
+    StrCpy $0 ""
+    Goto lic_su_done
+    IntOp $1 $1 + 1
+    Goto lic_su_q
+  lic_su_done:
+    Pop $4
+    Pop $3
+    Pop $2
+    Pop $1
+    Exch $0
+FunctionEnd
+
+; LicSlotArgs N Name: log what licence page N did and, when its box was
+; ticked over a text that was shown, accept that text.
+!macro LicSlotArgs N Name
+    ${If} $G_Lic${N}State == ""
+        ${BLog} "Third-party licence ${Name}: no page (its component is not ticked)."
+    ${ElseIf} $G_Lic${N}State == "none"
+        ${BLog} "Third-party licence ${Name}: no page - $G_Lic${N}Why."
+    ${ElseIf} $G_Lic${N}State == "error"
+        ${BLog} "Third-party licence ${Name}: page shown WITHOUT the text ($G_Lic${N}Why); nothing could be accepted."
+    ${ElseIf} $G_Lic${N}Agreed == 1
+        ${BLog} "Third-party licence ${Name}: page shown, 'I agree' ticked."
+        Push "${Name}"
+        Push $G_Lic${N}Sha
+        Call LicAddPair
+    ${Else}
+        ${BLog} "Third-party licence ${Name}: page shown, 'I agree' NOT ticked (declined)."
+    ${EndIf}
+!macroend
+
+; LicBuildArgs: at the start of the install (after StartInstallLog), turn the
+; pages' answers (or, silent, /ACCEPT_LICENSES) into $G_LicArgs.
+Function LicBuildArgs
+    Push $0
+    Push $1
+    StrCpy $G_LicArgs ""
+    StrCpy $G_LicNotAccepted ""
+    ${If} ${Silent}
+        ${GetParameters} $0
+        ClearErrors
+        ${GetOptions} $0 "/ACCEPT_LICENSES=" $1
+        ${If} ${Errors}
+            Push $0
+            Call LicQuotedAccept
+            Pop $1
+        ${EndIf}
+        ClearErrors
+        ${If} $1 == ""
+            ${BLog} "Third-party licences: silent run without /ACCEPT_LICENSES - none accepted; a display-maker runtime that needs its licence accepted is skipped."
+        ${Else}
+            Push $1
+            Call LicParseAccept
+        ${EndIf}
+    ${Else}
+        !insertmacro LicSlotArgs 1 "${LIC_NAME1}"
+!ifdef LEIACONV_EXE
+        !insertmacro LicSlotArgs 2 "${LIC_NAME2}"
+!endif
+    ${EndIf}
+    ${If} $G_LicArgs != ""
+        StrCpy $G_LicArgs "$G_LicArgs --front-end bundle"
+        Call LicSessionUser
+        Pop $0
+        ${If} $0 != ""
+            StrCpy $G_LicArgs '$G_LicArgs --accepted-by "$0"'
+        ${EndIf}
+    ${EndIf}
+    Pop $1
+    Pop $0
+FunctionEnd
+
+; LicSkip Name Human Item Slot: dxr-get refused to install the ${Human}
+; because the ${Name} licence is not accepted (exit 44). A skip, never a
+; failure: no LastChildFailure, no exit code, never an error box. Says why and
+; how to accept it later. In: $R1 = runtime InstallPath. Clobbers $R5.
+!macro LicSkip Name Human Item Slot
+    StrCpy $G_LicNotAccepted "$G_LicNotAccepted${Name}; "
+    ${If} ${Silent}
+        StrCpy $R5 "this unattended run did not accept it (/ACCEPT_LICENSES)"
+    ${ElseIf} $G_Lic${Slot}Agreed == 1
+        StrCpy $R5 "the catalog's licence text changed after it was shown"
+    ${ElseIf} $G_Lic${Slot}State == "show"
+        StrCpy $R5 "$\"I agree$\" was not ticked on its licence page"
+    ${ElseIf} $G_Lic${Slot}State == "error"
+        StrCpy $R5 "its licence text could not be shown ($G_Lic${Slot}Why), so it could not be accepted"
+    ${Else}
+        StrCpy $R5 "its licence page was not shown ($G_Lic${Slot}Why)"
+    ${EndIf}
+    DetailPrint "The ${Human} was not installed: it needs your acceptance of the ${Name} licence, and $R5. This is not an error; everything else is installed."
+    DetailPrint "  To accept it later: run this installer again and tick $\"I agree$\" on its licence page (unattended: /ACCEPT_LICENSES=$\"${Name}=<sha256>$\"; read the text and its sha256 with: $\"$R1\dxr-get.exe$\" terms $\"${Name}$\")."
+    ${BLog} "${Human}: NOT installed, licence not accepted (dxr-get exit 44): $R5. Not counted as a failure. To accept it: run the bundle again and tick 'I agree' on its licence page; unattended, pass /ACCEPT_LICENSES=$\"${Name}=<sha256>$\" (text and sha256: $\"$R1\dxr-get.exe$\" terms $\"${Name}$\"); or run $\"$R1\dxr-get.exe$\" ensure-for ${Item} --no-runtime --accept-license $\"${Name}=<sha256>$\" from an administrator terminal."
+    ; A box only when it would surprise: never after a deliberate decline.
+    ${IfNot} ${Silent}
+    ${AndIfNot} $G_Lic${Slot}State == "show"
+        MessageBox MB_OK|MB_ICONINFORMATION "The ${Human} for your 3D display was not installed: it needs your acceptance of the ${Name} licence, and $R5.$\n$\nEverything else is being installed. To add it, run this installer again and accept the licence on its licence page." /SD IDOK
+    ${ElseIf} $G_Lic${Slot}Agreed == 1
+        MessageBox MB_OK|MB_ICONINFORMATION "The ${Human} for your 3D display was not installed: $R5.$\n$\nEverything else is being installed. To add it, run this installer again and accept the new licence text on its licence page." /SD IDOK
+    ${EndIf}
+!macroend
+
+;--------------------------------
 ; LeiaSRViaCatalog: on a PC with a Leia SR display and no LeiaSR runtime, install
 ; the Leia SR plug-in through the DisplayXR Catalog, which installs the LeiaSR
 ; runtime first (an external prerequisite of the catalog's `leia-sr` item, fetched
@@ -1233,13 +1620,15 @@ Var G_LeiaSRDecision
 ; string holds 1023 chars, and the inlined leia-conversion query outgrew that
 ; in bundle v2.9.57 (cut short, PowerShell "Missing ]", so the conversion
 ; runtime decision never ran).
-; In: $R1 = runtime InstallPath. Clobbers $3.
-!macro CatPrereqQuery DetectItem Item Prereq
+; In: DxrGet = the dxr-get.exe to ask: the installed runtime's
+; ("$R1\dxr-get.exe") at install time, the bundle's own copy before it (the
+; licence pages). Clobbers $3 (left = the powershell.exe path).
+!macro CatPrereqQuery DxrGet DetectItem Item Prereq
     StrCpy $3 "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
     ${IfNot} ${FileExists} $3
         StrCpy $3 "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
     ${EndIf}
-    nsExec::ExecToStack /TIMEOUT=120000 '"$3" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\catalog-prereq.ps1" -DxrGet "$R1\dxr-get.exe" -DetectItem "${DetectItem}" -Item "${Item}" -Prereq "${Prereq}"'
+    nsExec::ExecToStack /TIMEOUT=120000 '"$3" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\catalog-prereq.ps1" -DxrGet "${DxrGet}" -DetectItem "${DetectItem}" -Item "${Item}" -Prereq "${Prereq}"'
     Pop $1
     Pop $2
     ${WordReplace} "$2" "$\r" "" "+" $2
@@ -1336,7 +1725,7 @@ Function LeiaSRViaCatalog
         StrCpy $R5 "it could not be reached earlier in this run"
         Goto lsr_offline
     ${EndIf}
-    !insertmacro CatPrereqQuery "leia-sr" "leia-sr" "LeiaSR Runtime"
+    !insertmacro CatPrereqQuery "$R1\dxr-get.exe" "leia-sr" "leia-sr" "${LIC_NAME1}"
     ; $2 = "<decision>|<detected>|<prereq met>|<prereq installable>|<action>|
     ; <dxr-get exit>". Fields 2-6 are only for the log.
     ; "offline" = dxr-get could not read the catalog (exit 10/11, or its
@@ -1380,17 +1769,25 @@ Function LeiaSRViaCatalog
 
     StrCpy $G_ChildRan 1
     DetailPrint "A Leia SR display is connected and the LeiaSR runtime is missing: installing the LeiaSR runtime from the DisplayXR Catalog (dxr-get ensure-for leia-sr)..."
-    ${BLog} "LeiaSR runtime: running $\"$R1\dxr-get.exe$\" ensure-for leia-sr --yes --no-runtime --no-start-service"
-    nsExec::ExecToLog /TIMEOUT=900000 '"$R1\dxr-get.exe" ensure-for leia-sr --yes --no-runtime --no-start-service'
+    ${BLog} "LeiaSR runtime: running $\"$R1\dxr-get.exe$\" ensure-for leia-sr --yes --no-runtime --no-start-service$G_LicArgs"
+    nsExec::ExecToLog /TIMEOUT=900000 '"$R1\dxr-get.exe" ensure-for leia-sr --yes --no-runtime --no-start-service$G_LicArgs'
     Pop $1
     ${BLog} "LeiaSR runtime: dxr-get ensure-for leia-sr exit code $1."
+    ; 44 = its licence is not accepted (declined, or a silent run without
+    ; /ACCEPT_LICENSES): a skip with the way to accept it, never an error. The
+    ; section then installs the embedded plug-in, as for any other "not fetched".
+    ${If} $1 == 44
+        !insertmacro LicSkip "${LIC_NAME1}" "LeiaSR runtime" "leia-sr" 1
+        StrCpy $0 "licence not accepted"
+        Goto lsr_out
+    ${EndIf}
     ${If} $1 != 0
         StrCpy $R2 "ensure-for"
         Goto lsr_failed
     ${EndIf}
     DetailPrint "Bringing the Leia SR plug-in to the DisplayXR Catalog's version (dxr-get install leia-sr)..."
-    ${BLog} "DXR Leia SR Plug-in: running $\"$R1\dxr-get.exe$\" install leia-sr --yes --no-runtime --no-start-service"
-    nsExec::ExecToLog /TIMEOUT=600000 '"$R1\dxr-get.exe" install leia-sr --yes --no-runtime --no-start-service'
+    ${BLog} "DXR Leia SR Plug-in: running $\"$R1\dxr-get.exe$\" install leia-sr --yes --no-runtime --no-start-service$G_LicArgs"
+    nsExec::ExecToLog /TIMEOUT=600000 '"$R1\dxr-get.exe" install leia-sr --yes --no-runtime --no-start-service$G_LicArgs'
     Pop $1
     ${BLog} "DXR Leia SR Plug-in: dxr-get install leia-sr exit code $1."
     ${If} $1 == 0
@@ -1492,7 +1889,7 @@ Function LeiaConvRuntimeViaCatalog
         StrCpy $R5 "it could not be reached earlier in this run"
         Goto lcr_offline
     ${EndIf}
-    !insertmacro CatPrereqQuery "leia-sr" "leia-conversion" "Leia conversion runtime"
+    !insertmacro CatPrereqQuery "$R1\dxr-get.exe" "leia-sr" "leia-conversion" "${LIC_NAME2}"
     ; $2 = "<decision>|<leia-sr detected>|<prereq met>|<prereq installable>|
     ; <prereq action>|<dxr-get exit>". The last five
     ; are only for the log ("offline": as in LeiaSRViaCatalog). The action is
@@ -1543,12 +1940,17 @@ Function LeiaConvRuntimeViaCatalog
 
     StrCpy $G_ChildRan 1
     DetailPrint "A Leia SR display is connected and the Leia conversion runtime is missing: installing it from the DisplayXR Catalog (dxr-get ensure-for leia-conversion)..."
-    ${BLog} "Leia conversion runtime: running $\"$R1\dxr-get.exe$\" ensure-for leia-conversion --yes --no-runtime --no-start-service"
-    nsExec::ExecToLog /TIMEOUT=900000 '"$R1\dxr-get.exe" ensure-for leia-conversion --yes --no-runtime --no-start-service'
+    ${BLog} "Leia conversion runtime: running $\"$R1\dxr-get.exe$\" ensure-for leia-conversion --yes --no-runtime --no-start-service$G_LicArgs"
+    nsExec::ExecToLog /TIMEOUT=900000 '"$R1\dxr-get.exe" ensure-for leia-conversion --yes --no-runtime --no-start-service$G_LicArgs'
     Pop $1
     ${BLog} "Leia conversion runtime: dxr-get ensure-for leia-conversion exit code $1."
     ${If} $1 == 0
         StrCpy $0 "done"
+    ${ElseIf} $1 == 44
+        ; Its licence is not accepted: a skip with the way to accept it, never
+        ; an error (see "Third-party licences").
+        !insertmacro LicSkip "${LIC_NAME2}" "Leia conversion runtime" "leia-conversion" 2
+        StrCpy $0 "licence not accepted"
     ${Else}
         ${If} $1 == 10
         ${OrIf} $1 == 11
@@ -1985,6 +2387,8 @@ Section "-StopDisplayXRProcesses"
     ; First thing the install does: start this run's install.log (moves the
     ; previous one aside) with what .onInit found and what is ticked.
     Call StartInstallLog
+    ; Third-party licences: what the licence pages (or /ACCEPT_LICENSES) accepted.
+    Call LicBuildArgs
     ; #1233: say out loud that this run is a repair, and for what. A
     ; component listed here had an intact registry marker over missing or
     ; zero-filled files, so it is being reinstalled rather than version-skipped.
@@ -2590,6 +2994,14 @@ Section "-FinalizeBundleArp"
         ${BLog} "DisplayXR Service: NOT restarted - displayxr-service.exe not found under InstallPath ($1)."
     ${EndIf}
 
+    ; Third-party licences not accepted: said, never counted (see "Third-party
+    ; licences": a decision, not a failure).
+    ${If} $G_LicNotAccepted != ""
+        StrCpy $0 $G_LicNotAccepted -2
+        DetailPrint "Not installed because a licence was not accepted (not an error): $0"
+        ${BLog} "Not installed because a licence was not accepted: $0. Not a failure: the exit code does not count it."
+    ${EndIf}
+
     ; Exit code for unattended callers: 2 = the runtime failed (nothing
     ; after it was installed; same code the old Abort produced), 3 = the
     ; runtime is fine but at least one other component failed. Details in
@@ -2714,6 +3126,215 @@ FunctionEnd
 ; ${SecMcp} / ${SecLeia} / ${SecGauss} !defines are populated by NSIS.
 ;--------------------------------
 
+;--------------------------------
+; Third-party licence pages (see "Third-party licences" above for the rule).
+;
+; LicQuery: ask the bundle's own dxr-get (in $PLUGINSDIR, see .onInit) whether
+; this run would install the prerequisite and needs its licence accepted, and
+; when so get its verified text.
+; In (stack, push in this order): detect item, catalog item, prerequisite
+; name, file for the text. Out: $0 = "none" | "show" | "error", $1 = why,
+; $2 = sha256, $3 = licence URL. A page function: clobbers $0-$9, $R0, $R1.
+;--------------------------------
+Function LicQuery
+    Pop $7 ; text file
+    Pop $6 ; prerequisite name
+    Pop $5 ; catalog item
+    Pop $4 ; detect item
+    StrCpy $0 "none"
+    StrCpy $2 ""
+    StrCpy $R0 ""
+    ${IfNot} ${FileExists} "$PLUGINSDIR\dxr-get.exe"
+        StrCpy $1 "this bundle carries no dxr-get.exe to ask the catalog with"
+        Goto lq_out
+    ${EndIf}
+    !insertmacro CatPrereqQuery "$PLUGINSDIR\dxr-get.exe" "$4" "$5" "$6"
+    ; $1 = exit, $2 = "<decision>|...|<needs_acceptance>|<sha256>|<url>"
+    ; (catalog-prereq.ps1; the last three are "-" when empty).
+    StrCpy $R1 $2
+    !insertmacro LsrField $R1 1 $8
+    ${If} $1 != 0
+    ${OrIf} $8 == "error"
+        StrCpy $1 "the catalog check before the install gave no answer ($R1)"
+        StrCpy $2 ""
+        Goto lq_out
+    ${EndIf}
+    ${If} $8 != "fetch"
+        StrCpy $1 "the catalog check before the install said '$8' (fetch = a Leia SR display is connected and the runtime is missing)"
+        StrCpy $2 ""
+        Goto lq_out
+    ${EndIf}
+    !insertmacro LsrField $R1 7 $9
+    !insertmacro LsrField $R1 8 $2
+    !insertmacro LsrField $R1 9 $R0
+    ${If} $R0 == "-"
+        StrCpy $R0 ""
+    ${EndIf}
+    ${If} $9 != "True"
+        StrCpy $1 "its licence is already accepted on this PC, or names no text (needs_acceptance '$9')"
+        StrCpy $2 ""
+        Goto lq_out
+    ${EndIf}
+    StrLen $8 $2
+    ${If} $8 != 64
+        StrCpy $1 "the catalog names no hash for its licence, so no text can be accepted"
+        StrCpy $2 ""
+        Goto lq_out
+    ${EndIf}
+    ; The text, from dxr-get terms only, checked again (catalog-terms.ps1).
+    nsExec::ExecToStack /TIMEOUT=120000 '"$3" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\catalog-terms.ps1" -DxrGet "$PLUGINSDIR\dxr-get.exe" -Name "$6" -Sha256 "$2" -Out "$7"'
+    Pop $8
+    Pop $9
+    ${WordReplace} "$9" "$\r" "" "+" $9
+    ${WordReplace} "$9" "$\n" "" "+" $9
+    !insertmacro LsrField $9 1 $1
+    ${If} $8 == 0
+    ${AndIf} $1 == "ok"
+    ${AndIf} ${FileExists} "$7"
+        StrCpy $0 "show"
+        StrCpy $1 ""
+    ${Else}
+        StrCpy $0 "error"
+        !insertmacro LsrField $9 2 $1
+        ${If} $1 == ""
+            StrCpy $1 "catalog-terms.ps1 exit $8, '$9'"
+        ${EndIf}
+    ${EndIf}
+  lq_out:
+    StrCpy $3 $R0
+FunctionEnd
+
+; LicencePage: build and show one licence page from the G_LicCur* inputs.
+; The text goes into a UNICODE edit control (this installer is an ANSI build,
+; whose own controls would turn characters outside the code page into '?':
+; the text shown must be the text accepted, without loss). Its place comes
+; from a hidden placeholder sized in dialog units, so it scales with the DPI.
+Function LicencePage
+    !insertmacro MUI_HEADER_TEXT "Licence: $G_LicCurName" "Software from your 3D display's maker. Read its licence, and tick the box to accept it."
+    nsDialogs::Create 1018
+    Pop $0
+    ${If} $0 == error
+        StrCpy $G_LicCurState "error"
+        Abort
+    ${EndIf}
+    ${NSD_CreateLabel} 0 0 100% 26u "Setup would also install the $G_LicCurName, which your 3D display needs. It is the display maker's software, under its own licence, shown below. If you do not accept it, the $G_LicCurName is not installed; everything else is."
+    Pop $1
+    ${NSD_CreateLabel} 0 28u 100% 86u ""
+    Pop $2
+    ShowWindow $2 0
+    ; Placeholder rect, in the page's client coordinates.
+    System::Call '*(i, i, i, i) p.r3'
+    System::Call 'user32::GetWindowRect(p r2, p r3)'
+    System::Call 'user32::MapWindowPoints(p 0, p r0, p r3, i 2)'
+    System::Call '*$3(i .r4, i .r5, i .r6, i .r7)'
+    System::Free $3
+    IntOp $6 $6 - $4
+    IntOp $7 $7 - $5
+    System::Call 'kernel32::GetModuleHandleW(p 0) p .r8'
+    ; WS_EX_CLIENTEDGE; WS_CHILD|WS_VISIBLE|WS_VSCROLL|WS_TABSTOP|ES_MULTILINE|ES_AUTOVSCROLL|ES_READONLY
+    System::Call 'user32::CreateWindowExW(i 0x200, w "EDIT", w "", i 0x50210844, i r4, i r5, i r6, i r7, p r0, p 0, p r8, p 0) p .r9'
+    SendMessage $2 ${WM_GETFONT} 0 0 $3
+    SendMessage $9 ${WM_SETFONT} $3 1
+    SendMessage $9 0x00C5 0 0   ; EM_LIMITTEXT 0 = no limit
+
+    StrCpy $R9 0
+    ${If} $G_LicCurState == "show"
+    ${AndIf} $9 != 0
+        StrCpy $1 $G_LicCurFile
+        System::Call 'kernel32::CreateFileW(w r1, i 0x80000000, i 1, p 0, i 3, i 0, p 0) p .r3'
+        ${If} $3 != -1
+        ${AndIf} $3 != 0
+            System::Call 'kernel32::GetFileSize(p r3, p 0) i .r4'
+            ${If} $4 > 1
+            ${AndIf} $4 < 16777216
+                IntOp $5 $4 + 4
+                System::Alloc $5   ; zero-filled: the text ends in a NUL
+                Pop $6
+                System::Call 'kernel32::ReadFile(p r3, p r6, i r4, *i .r7, p 0) i .r8'
+                ${If} $8 != 0
+                ${AndIf} $7 == $4
+                    System::Call 'user32::SendMessageW(p r9, i 0x000C, p 0, p r6) i .r8'
+                    ${If} $8 != 0
+                        StrCpy $R9 1
+                    ${EndIf}
+                ${EndIf}
+                System::Free $6
+            ${EndIf}
+            System::Call 'kernel32::CloseHandle(p r3)'
+        ${EndIf}
+        ${If} $R9 != 1
+            StrCpy $G_LicCurState "error"
+            StrCpy $G_LicCurWhy "the verified text could not be loaded into this page"
+        ${EndIf}
+    ${EndIf}
+    ${If} $G_LicCurState != "show"
+        StrCpy $1 "This licence cannot be shown here exactly as published ($G_LicCurWhy), so it cannot be accepted here, and the $G_LicCurName will not be installed. Everything else installs as usual."
+        System::Call 'user32::SetWindowTextW(p r9, w r1)'
+    ${EndIf}
+
+    ${NSD_CreateCheckbox} 0 116u 100% 11u "I agree to the $G_LicCurName licence"
+    Pop $G_LicCurChk
+    ${NSD_Uncheck} $G_LicCurChk
+    ${If} $G_LicCurState != "show"
+        EnableWindow $G_LicCurChk 0
+    ${EndIf}
+    ${If} $G_LicCurUrl != ""
+        ${NSD_CreateLabel} 0 129u 100% 10u "Published at $G_LicCurUrl"
+        Pop $1
+    ${EndIf}
+    nsDialogs::Show
+FunctionEnd
+
+; One pre/leave pair per prerequisite. The page shows only when its
+; component is ticked and LicQuery says "show" or "error"; the catalog is asked
+; once per run (Back and Next again reuse the answer). The box starts
+; unticked every time the page is shown.
+!macro LIC_PAGE_FUNCS N Sec DetectItem Item Name
+Function LicPre${N}
+    StrCpy $G_Lic${N}Agreed 0
+    ${IfNot} ${SectionIsSelected} ${Sec}
+        Abort
+    ${EndIf}
+    ${If} $G_Lic${N}State == ""
+        Push "${DetectItem}"
+        Push "${Item}"
+        Push "${Name}"
+        Push "$PLUGINSDIR\licence${N}.txt"
+        Call LicQuery
+        StrCpy $G_Lic${N}State $0
+        StrCpy $G_Lic${N}Why $1
+        StrCpy $G_Lic${N}Sha $2
+        StrCpy $G_Lic${N}Url $3
+    ${EndIf}
+    ${If} $G_Lic${N}State == "none"
+        Abort
+    ${EndIf}
+    StrCpy $G_LicCurName "${Name}"
+    StrCpy $G_LicCurState $G_Lic${N}State
+    StrCpy $G_LicCurWhy $G_Lic${N}Why
+    StrCpy $G_LicCurUrl $G_Lic${N}Url
+    StrCpy $G_LicCurFile "$PLUGINSDIR\licence${N}.txt"
+    Call LicencePage
+FunctionEnd
+
+Function LicLeave${N}
+    ${NSD_GetState} $G_LicCurChk $0
+    ${If} $0 == ${BST_CHECKED}
+    ${AndIf} $G_LicCurState == "show"
+    ${AndIf} $G_Lic${N}State == "show"
+        StrCpy $G_Lic${N}Agreed 1
+    ${EndIf}
+    ${If} $G_LicCurState == "error"
+        StrCpy $G_Lic${N}State "error"
+        StrCpy $G_Lic${N}Why $G_LicCurWhy
+    ${EndIf}
+FunctionEnd
+!macroend
+!insertmacro LIC_PAGE_FUNCS 1 ${SecLeia} "leia-sr" "leia-sr" "${LIC_NAME1}"
+!ifdef LEIACONV_EXE
+!insertmacro LIC_PAGE_FUNCS 2 ${SecLeiaConv} "leia-sr" "leia-conversion" "${LIC_NAME2}"
+!endif
+
 Function .onInit
     SetRegView 64
     ; Per-machine installer → $APPDATA maps to C:\ProgramData rather
@@ -2756,6 +3377,14 @@ Function .onInit
     StrCpy $G_CatQuietOffline  0
     StrCpy $G_LogStarted       0
     StrCpy $G_ExitCode         0
+    StrCpy $G_LicArgs          ""
+    StrCpy $G_LicNotAccepted   ""
+    StrCpy $G_Lic1State        ""
+    StrCpy $G_Lic1Agreed       0
+!ifdef LEIACONV_EXE
+    StrCpy $G_Lic2State        ""
+    StrCpy $G_Lic2Agreed       0
+!endif
 
     ; ProbeContent's scanner: one run over every ScanContent=1 component
     ; (keep this list in step with the DetectComponent calls below).
@@ -2763,6 +3392,10 @@ Function .onInit
     File "/oname=$PLUGINSDIR\probe-zero-filled.ps1" "${__FILEDIR__}\probe-zero-filled.ps1"
     File "/oname=$PLUGINSDIR\runtime-holders.ps1" "${__FILEDIR__}\runtime-holders.ps1"
     File "/oname=$PLUGINSDIR\catalog-prereq.ps1" "${__FILEDIR__}\catalog-prereq.ps1"
+    ; The licence pages ask the catalog before the runtime (and its dxr-get)
+    ; is installed: the bundle's own copy of the pinned runtime's dxr-get.exe.
+    File "/oname=$PLUGINSDIR\catalog-terms.ps1" "${__FILEDIR__}\catalog-terms.ps1"
+    File "/oname=$PLUGINSDIR\dxr-get.exe" "${BUNDLE_STAGE}\dxr-get.exe"
     StrCpy $G_ProbeMap ""
     !insertmacro ProbeAdd "DisplayXRMCP"
     !insertmacro ProbeAdd "DisplayXRGaussianSplat"
