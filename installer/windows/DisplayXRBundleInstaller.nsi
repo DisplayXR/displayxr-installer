@@ -275,6 +275,8 @@ Var G_BrowserInstalled
 ; need a runtime), and even then the finalize section runs.
 ;   G_ChildFailures  "<Human>=<exit code>; ..." -- written to the bundle's
 ;                    ARP key as LastChildFailure, and drives the exit code
+;   (A prerequisite left out because its licence was not accepted is not a
+;   failure: it goes to LicencesNotAccepted on the same key, exit code 0.)
 ;   G_RuntimeFailed  1 iff the runtime install/upgrade failed
 Var G_ChildFailures
 Var G_RuntimeFailed
@@ -1171,8 +1173,8 @@ Function CatalogInstall
     ; CLI show that licence and ask.
     ${If} $0 == 44
         StrCpy $G_LicNotAccepted "$G_LicNotAccepted$G_ChildHuman (a prerequisite's licence); "
-        DetailPrint "$G_ChildHuman was not installed: it installs third-party software whose licence must be accepted first. Install it from the DisplayXR Dashboard (Apps) or with: displayxr-cli catalog install $G_CatId (both show the licence and ask). This is not an error."
-        ${BLog} "$G_ChildHuman: NOT installed, a prerequisite's licence is not accepted (dxr-get exit 44). Not counted as a failure. To accept it: displayxr-cli catalog install $G_CatId, or the Dashboard."
+        DetailPrint "$G_ChildHuman was not installed: it installs third-party software whose licence must be accepted first. Install it from the DisplayXR Dashboard (Apps), which shows the licence and asks, or with: $\"$R1\displayxr-cli.exe$\" catalog install $G_CatId. This is not an error."
+        ${BLog} "$G_ChildHuman: NOT installed, a prerequisite's licence is not accepted (dxr-get exit 44). Not counted as a failure; recorded as LicencesNotAccepted. To accept it: the DisplayXR Dashboard (Apps), or $\"$R1\displayxr-cli.exe$\" catalog install $G_CatId."
         Goto ci_done
     ${EndIf}
 
@@ -1211,7 +1213,7 @@ Function CatalogInstall
     ${If} $G_CatQuietOffline == 1
         ${If} $0 == 10
         ${OrIf} $0 == 11
-            DetailPrint "$G_ChildHuman skipped: $R2. Add it later with: displayxr-cli catalog install $G_CatId"
+            DetailPrint "$G_ChildHuman skipped: $R2. Add it later from the DisplayXR Dashboard (Apps), or with: $\"$R1\displayxr-cli.exe$\" catalog install $G_CatId"
             ${BLog} "$G_ChildHuman: skipped (optional, default-ticked), $R2 (dxr-get exit $0); not counted as a failure."
             Goto ci_done
         ${EndIf}
@@ -1221,7 +1223,7 @@ Function CatalogInstall
     StrCpy $G_ChildFailures "$G_ChildFailures$G_ChildHuman=dxr-get $0; "
     ${If} $0 == 10
     ${OrIf} $0 == 11
-        MessageBox MB_OK|MB_ICONEXCLAMATION "$G_ChildHuman was not installed: it is downloaded when you tick it, and $R2.$\n$\nEverything else is being installed as usual. To add $G_ChildHuman later, run this installer again when you are online, or install it from the DisplayXR Dashboard (Apps), or run:$\n$\n    displayxr-cli catalog install $G_CatId" /SD IDOK
+        MessageBox MB_OK|MB_ICONEXCLAMATION "$G_ChildHuman was not installed: it is downloaded when you tick it, and $R2.$\n$\nEverything else is being installed as usual. To add $G_ChildHuman later, install it from the DisplayXR Dashboard (Apps), or run this installer again when you are online, or run:$\n$\n    $\"$R1\displayxr-cli.exe$\" catalog install $G_CatId" /SD IDOK
     ${Else}
         MessageBox MB_OK|MB_ICONEXCLAMATION "$G_ChildHuman was not installed: $R2 (dxr-get exit $0).$\n$\nThe other components are still being installed. Run this installer again to retry $G_ChildHuman, or install it from the DisplayXR Dashboard (Apps)." /SD IDOK
     ${EndIf}
@@ -1550,8 +1552,9 @@ FunctionEnd
 
 ; LicSkip Name Human Item Slot: dxr-get refused to install the ${Human}
 ; because the ${Name} licence is not accepted (exit 44). A skip, never a
-; failure: no LastChildFailure, no exit code, never an error box. Says why and
-; how to accept it later. In: $R1 = runtime InstallPath. Clobbers $R5.
+; failure: no LastChildFailure, no exit code, never an error box; recorded as
+; LicencesNotAccepted (-FinalizeBundleArp). Says why and how to accept it
+; later. In: $R1 = runtime InstallPath. Clobbers $R5.
 !macro LicSkip Name Human Item Slot
     StrCpy $G_LicNotAccepted "$G_LicNotAccepted${Name}; "
     ${If} ${Silent}
@@ -1566,14 +1569,14 @@ FunctionEnd
         StrCpy $R5 "its licence page was not shown ($G_Lic${Slot}Why)"
     ${EndIf}
     DetailPrint "The ${Human} was not installed: it needs your acceptance of the ${Name} licence, and $R5. This is not an error; everything else is installed."
-    DetailPrint "  To accept it later: run this installer again and tick $\"I agree$\" on its licence page (unattended: /ACCEPT_LICENSES=$\"${Name}=<sha256>$\"; read the text and its sha256 with: $\"$R1\dxr-get.exe$\" terms $\"${Name}$\")."
-    ${BLog} "${Human}: NOT installed, licence not accepted (dxr-get exit 44): $R5. Not counted as a failure. To accept it: run the bundle again and tick 'I agree' on its licence page; unattended, pass /ACCEPT_LICENSES=$\"${Name}=<sha256>$\" (text and sha256: $\"$R1\dxr-get.exe$\" terms $\"${Name}$\"); or run $\"$R1\dxr-get.exe$\" ensure-for ${Item} --no-runtime --accept-license $\"${Name}=<sha256>$\" from an administrator terminal."
+    DetailPrint "  To accept it later: open the DisplayXR Dashboard (Apps), which shows the licence and asks; or run $\"$R1\displayxr-cli.exe$\" catalog install ${Item}; or run this installer again and tick $\"I agree$\" (unattended: /ACCEPT_LICENSES=$\"${Name}=<sha256>$\"; text and sha256: $\"$R1\dxr-get.exe$\" terms $\"${Name}$\")."
+    ${BLog} "${Human}: NOT installed, licence not accepted (dxr-get exit 44): $R5. Not counted as a failure; recorded as LicencesNotAccepted. To accept it: the DisplayXR Dashboard (Apps); or $\"$R1\displayxr-cli.exe$\" catalog install ${Item}; or run the bundle again and tick 'I agree' on its licence page; unattended, pass /ACCEPT_LICENSES=$\"${Name}=<sha256>$\" (text and sha256: $\"$R1\dxr-get.exe$\" terms $\"${Name}$\")."
     ; A box only when it would surprise: never after a deliberate decline.
     ${IfNot} ${Silent}
     ${AndIfNot} $G_Lic${Slot}State == "show"
-        MessageBox MB_OK|MB_ICONINFORMATION "The ${Human} for your 3D display was not installed: it needs your acceptance of the ${Name} licence, and $R5.$\n$\nEverything else is being installed. To add it, run this installer again and accept the licence on its licence page." /SD IDOK
+        MessageBox MB_OK|MB_ICONINFORMATION "The ${Human} for your 3D display was not installed: it needs your acceptance of the ${Name} licence, and $R5.$\n$\nEverything else is being installed. To add it, open the DisplayXR Dashboard (Apps), which shows the licence and asks, or run this installer again and accept the licence on its licence page." /SD IDOK
     ${ElseIf} $G_Lic${Slot}Agreed == 1
-        MessageBox MB_OK|MB_ICONINFORMATION "The ${Human} for your 3D display was not installed: $R5.$\n$\nEverything else is being installed. To add it, run this installer again and accept the new licence text on its licence page." /SD IDOK
+        MessageBox MB_OK|MB_ICONINFORMATION "The ${Human} for your 3D display was not installed: $R5.$\n$\nEverything else is being installed. To add it, open the DisplayXR Dashboard (Apps), or run this installer again and accept the new licence text on its licence page." /SD IDOK
     ${EndIf}
 !macroend
 
@@ -2940,6 +2943,19 @@ Section "-FinalizeBundleArp"
         DeleteRegValue HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\DisplayXRBundle" \
             "LastChildFailure"
     ${EndIf}
+    ; Same key, for what a licence kept out (LicSkip / CatalogInstall exit 44).
+    ; Not a failure, so it moves no exit code: a silent run that skips a
+    ; prerequisite still exits 0, and fleet tools read this value to see it.
+    ; Cleared by the next run that accepts it or does not need it.
+    ${If} $G_LicNotAccepted != ""
+        StrCpy $0 $G_LicNotAccepted -2                   ; drop the trailing "; "
+        WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\DisplayXRBundle" \
+            "LicencesNotAccepted" "$0"
+        ${BLog} "Recorded as LicencesNotAccepted on the bundle's uninstall key: $0"
+    ${Else}
+        DeleteRegValue HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\DisplayXRBundle" \
+            "LicencesNotAccepted"
+    ${EndIf}
 
     ; Flush the volume cache before declaring the install done (#86). NTFS
     ; journals metadata, not data: a power loss or hard reset in the minutes
@@ -3299,11 +3315,15 @@ Function LicPre${N}
         Abort
     ${EndIf}
     ${If} $G_Lic${N}State == ""
+        ; The query can take seconds (catalog fetch, then the licence text):
+        ; say so instead of a frozen wizard between Components and the next page.
+        Banner::show /NOUNLOAD /set 76 "Checking the DisplayXR Catalog..." "Looking for software your 3D display needs, and its licence."
         Push "${DetectItem}"
         Push "${Item}"
         Push "${Name}"
         Push "$PLUGINSDIR\licence${N}.txt"
         Call LicQuery
+        Banner::destroy
         StrCpy $G_Lic${N}State $0
         StrCpy $G_Lic${N}Why $1
         StrCpy $G_Lic${N}Sha $2
