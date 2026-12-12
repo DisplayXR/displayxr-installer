@@ -1168,6 +1168,13 @@ Function CatalogInstall
         ${BLog} "$G_ChildHuman: installed (dxr-get exit code 0)."
         Goto ci_done
     ${EndIf}
+    ; 45: installed; only the record of a licence acceptance could not be
+    ; written (dxr-get.md § Exit codes). Success with a warning, never a failure.
+    ${If} $0 == 45
+        DetailPrint "$G_ChildHuman - done. Warning: the record of the licence acceptance could not be written; it will be asked for again."
+        ${BLog} "$G_ChildHuman: installed, but the licence acceptance was not recorded (dxr-get exit code 45). Not a failure."
+        Goto ci_done
+    ${EndIf}
     ; 44: it would install third-party software whose licence is not accepted.
     ; A skip, not a failure (see "Third-party licences"); the Dashboard and the
     ; CLI show that licence and ask.
@@ -1784,7 +1791,12 @@ Function LeiaSRViaCatalog
         StrCpy $0 "licence not accepted"
         Goto lsr_out
     ${EndIf}
-    ${If} $1 != 0
+    ; 45: the LeiaSR runtime IS installed; only the record of the licence
+    ; acceptance could not be written. Success with a warning: carry on.
+    ${If} $1 == 45
+        DetailPrint "The LeiaSR runtime was installed. Warning: the record of its licence acceptance could not be written; it will be asked for again."
+        ${BLog} "LeiaSR runtime: installed, but the licence acceptance was not recorded (dxr-get exit 45). Not a failure."
+    ${ElseIf} $1 != 0
         StrCpy $R2 "ensure-for"
         Goto lsr_failed
     ${EndIf}
@@ -1794,7 +1806,11 @@ Function LeiaSRViaCatalog
     Pop $1
     ${BLog} "DXR Leia SR Plug-in: dxr-get install leia-sr exit code $1."
     ${If} $1 == 0
+    ${OrIf} $1 == 45
         StrCpy $0 "done"
+        ${If} $1 == 45
+            ${BLog} "DXR Leia SR Plug-in: installed, but a licence acceptance was not recorded (dxr-get exit 45). Not a failure."
+        ${EndIf}
         Goto lsr_out
     ${EndIf}
     StrCpy $R2 "install"
@@ -1949,6 +1965,12 @@ Function LeiaConvRuntimeViaCatalog
     ${BLog} "Leia conversion runtime: dxr-get ensure-for leia-conversion exit code $1."
     ${If} $1 == 0
         StrCpy $0 "done"
+    ${ElseIf} $1 == 45
+        ; Installed; only the record of the licence acceptance could not be
+        ; written. Success with a warning, never a failure.
+        StrCpy $0 "done"
+        DetailPrint "The Leia conversion runtime was installed. Warning: the record of its licence acceptance could not be written; it will be asked for again."
+        ${BLog} "Leia conversion runtime: installed, but the licence acceptance was not recorded (dxr-get exit 45). Not a failure."
     ${ElseIf} $1 == 44
         ; Its licence is not accepted: a skip with the way to accept it, never
         ; an error (see "Third-party licences").
