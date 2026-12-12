@@ -3205,10 +3205,13 @@ Function LicQuery
 FunctionEnd
 
 ; LicencePage: build and show one licence page from the G_LicCur* inputs.
-; The text goes into a UNICODE edit control (this installer is an ANSI build,
-; whose own controls would turn characters outside the code page into '?':
-; the text shown must be the text accepted, without loss). Its place comes
-; from a hidden placeholder sized in dialog units, so it scales with the DPI.
+; A licence is longer than an NSIS string holds (NSIS_MAX_STRLEN, 1 KB), so
+; the verified text (UTF-16 LE, from catalog-terms.ps1) is read from its file
+; into memory and handed to an edit control with WM_SETTEXT. The control is
+; created with CreateWindowExW, so it is Unicode whatever this build's
+; character set: the text shown is the text accepted, without loss. Its place
+; comes from a hidden placeholder sized in dialog units, so it scales with
+; the DPI.
 Function LicencePage
     !insertmacro MUI_HEADER_TEXT "Licence: $G_LicCurName" "Software from your 3D display's maker. Read its licence, and tick the box to accept it."
     nsDialogs::Create 1018
