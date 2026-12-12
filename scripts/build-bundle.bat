@@ -263,6 +263,24 @@ copy /Y "%STAGE%\modelviewer_demo\%MODELVIEWER_EXE_FILE%" "%BUNDLE_STAGE%\" >nul
 copy /Y "%STAGE%\mediaplayer_demo\%MEDIAPLAYER_EXE_FILE%" "%BUNDLE_STAGE%\" >nul || exit /b 1
 copy /Y "%REPO_ROOT%\LICENSE"                       "%BUNDLE_STAGE%\" >nul || exit /b 1
 
+:: dxr-get.exe of the pinned runtime release (a standalone asset of every
+:: runtime release). The bundle runs its own copy BEFORE the install page to
+:: ask the catalog whether a display-maker runtime would be installed and needs
+:: its licence accepted, and to show that licence: the runtime child, and the
+:: dxr-get it lays down, only run during the install (DisplayXRBundleInstaller.nsi,
+:: "Third-party licences"). Required: without it the pages cannot be shown.
+echo ==^> [dxr-get @ %RUNTIME_TAG%] downloading from %COMPONENT_REPO_runtime%
+del /q "%BUNDLE_STAGE%\dxr-get.exe" 2>nul
+gh release download "%RUNTIME_TAG%" --repo "%COMPONENT_REPO_runtime%" --pattern "dxr-get.exe" --dir "%BUNDLE_STAGE%"
+if errorlevel 1 (
+    echo ERROR: gh release download failed for dxr-get.exe ^(runtime %RUNTIME_TAG%^)
+    exit /b 1
+)
+if not exist "%BUNDLE_STAGE%\dxr-get.exe" (
+    echo ERROR: runtime release %RUNTIME_TAG% has no dxr-get.exe asset
+    exit /b 1
+)
+
 :: --- Invoke makensis ---
 echo ==^> makensis -^> %OUT_DIR%\DisplayXRBundle-%BUNDLE_VERSION%.exe
 
