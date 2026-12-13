@@ -15,7 +15,14 @@
 #      -Item        catalog item that carries the prerequisite
 #      -Prereq      the prerequisite's name in that item
 # Out: one line, "|"-separated:
-#        <decision>|<detected>|<met>|<installable>|<action>|<dxr-get exit>
+#        <decision>|<detected>|<met>|<installable>|<action>|<dxr-get exit>|
+#        <needs_acceptance>|<terms_sha256>|<terms_url>
+#      The last three are the prerequisite's licence (dxr-get.md, "Third-party
+#      licence acceptance"): needs_acceptance True when its installer would run
+#      and that exact text is not accepted on this machine; the hash is 64 lower
+#      hex digits; the URL is https. An empty one is "-" (WordFind in the .nsi
+#      must not see two "|" in a row). The licence pages
+#      (LicencePage in the .nsi) read them; the install-time callers ignore them.
 #      decision = offline | noitem | nodisplay | noprereq | present |
 #                 notinstallable | fetch
 #      or, when the check itself could not be made:
@@ -57,7 +64,13 @@ try {
          elseif ($p.met) { 'present' }
          elseif (-not $p.installable) { 'notinstallable' }
          else { 'fetch' }
-    Write-Output ($d + '|' + [string]$s.detected + '|' + [string]$p.met + '|' + [string]$p.installable + '|' + [string]$p.action + '|' + [string]$x)
+    $na = [string]$p.needs_acceptance
+    $sha = ([string]$p.terms_sha256).ToLowerInvariant()
+    if (-not $na) { $na = '-' }
+    if ($sha -notmatch '^[0-9a-f]{64}$') { $sha = '-' }
+    $url = [string]$p.terms_url
+    if ($url -notmatch '^https://[\x21-\x7E]+$' -or $url -match '[|"]') { $url = '-' }
+    Write-Output ($d + '|' + [string]$s.detected + '|' + [string]$p.met + '|' + [string]$p.installable + '|' + [string]$p.action + '|' + [string]$x + '|' + $na + '|' + $sha + '|' + $url)
     exit 0
 } catch {
     Out-Error ('the catalog query threw: ' + $_.Exception.Message)
