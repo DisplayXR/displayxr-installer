@@ -235,6 +235,11 @@ Page custom LicPre2 LicLeave2
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW InstFilesShowLogo
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW FinishShowArt
+; What was left out because a licence was not accepted, and how to add it
+; later, on the finish page itself (as the runtime installer does), not only in
+; the details list and the log. Set by the -FinalizeBundleArp section.
+Var G_FinishExtra
+!define MUI_FINISHPAGE_TEXT "$(MUI_TEXT_FINISH_INFO_TEXT)$G_FinishExtra"
 !insertmacro MUI_PAGE_FINISH
 
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -3036,6 +3041,7 @@ Section "-FinalizeBundleArp"
     ; licences": a decision, not a failure).
     ${If} $G_LicNotAccepted != ""
         StrCpy $0 $G_LicNotAccepted -2
+        StrCpy $G_FinishExtra "$\r$\n$\r$\nNot installed, because its licence was not accepted (not an error): $0.$\r$\nTo add it later, open the DisplayXR Dashboard (Apps), which shows the licence and asks, or run this installer again and accept it on its licence page."
         DetailPrint "Not installed because a licence was not accepted (not an error): $0"
         ${BLog} "Not installed because a licence was not accepted: $0. Not a failure: the exit code does not count it."
     ${EndIf}
@@ -3260,7 +3266,7 @@ Function LicencePage
     ${EndIf}
     ${NSD_CreateLabel} 0 0 100% 26u "Setup would also install the $G_LicCurName, which your 3D display needs. It is the display maker's software, under its own licence, shown below. If you do not accept it, the $G_LicCurName is not installed; everything else is."
     Pop $1
-    ${NSD_CreateLabel} 0 28u 100% 86u ""
+    ${NSD_CreateLabel} 0 28u 100% 82u ""
     Pop $2
     ShowWindow $2 0
     ; Placeholder rect, in the page's client coordinates.
@@ -3313,15 +3319,21 @@ Function LicencePage
         System::Call 'user32::SetWindowTextW(p r9, w r1)'
     ${EndIf}
 
-    ${NSD_CreateCheckbox} 0 116u 100% 11u "I agree to the $G_LicCurName licence"
+    ${NSD_CreateCheckbox} 0 112u 100% 11u "I agree to the $G_LicCurName licence"
     Pop $G_LicCurChk
     ${NSD_Uncheck} $G_LicCurChk
     ${If} $G_LicCurState != "show"
         EnableWindow $G_LicCurChk 0
     ${EndIf}
     ${If} $G_LicCurUrl != ""
-        ${NSD_CreateLabel} 0 129u 100% 10u "Published at $G_LicCurUrl"
+        ; The address in full, in a read-only one-line edit: a long address
+        ; scrolls inside it (and can be selected and copied) instead of
+        ; wrapping onto a line the page cuts off.
+        ${NSD_CreateLabel} 0 127u 20% 10u "Published at:"
         Pop $1
+        ${NSD_CreateText} 20% 125u 80% 12u "$G_LicCurUrl"
+        Pop $1
+        SendMessage $1 0x00CF 1 0   ; EM_SETREADONLY
     ${EndIf}
     nsDialogs::Show
 FunctionEnd
