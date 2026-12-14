@@ -872,9 +872,7 @@ Function InstFilesShowLogo
     !insertmacro LogoFile "avatar"
     !insertmacro LogoFile "earthview"
 !ifdef PLAY_VER
-    ; No artwork of its own yet: the neutral DisplayXR logo under its key. Once
-    ; assets/logos/dxr-play.png exists, use LogoFile "dxr-play" like the others.
-    !insertmacro ArtFile "${LOGO_DIR}\displayxr" "$PLUGINSDIR\logo_dxr-play.bmp"
+    !insertmacro LogoFile "dxr-play"
 !endif
     !insertmacro LogoFile "browser"
 
@@ -3709,7 +3707,7 @@ LangString DESC_SecAvatar    ${LANG_ENGLISH} "See-through 3D avatar over the liv
 LangString DESC_SecBrowser   ${LANG_ENGLISH} "Web browser that shows inline 3D on web pages. A separate download of about 220 MB from the DisplayXR Catalog (skipped if already current; skipped without an error when this PC is offline). Untick it to leave the browser out."
 LangString DESC_SecEarthView ${LANG_ENGLISH} "Streaming 3D city viewer on Google Photorealistic 3D Tiles. Needs a Google Map Tiles API key. Standalone DisplayXR app. Optional: downloaded from the DisplayXR Catalog when ticked (needs an internet connection)."
 !ifdef PLAY_VER
-LangString DESC_SecPlay      ${LANG_ENGLISH} "Shows the games on this PC in 3D on a DisplayXR display. Optional: downloaded from the DisplayXR Catalog when ticked (needs an internet connection). Unticking it does not remove an installed copy: do that from Windows' installed apps."
+LangString DESC_SecPlay      ${LANG_ENGLISH} "Shows PC games from your Steam library in 3D. Few games are tested so far. Optional: downloaded from the DisplayXR Catalog when ticked (needs an internet connection). Unticking it does not remove an installed copy: do that from Windows' installed apps."
 !endif
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
