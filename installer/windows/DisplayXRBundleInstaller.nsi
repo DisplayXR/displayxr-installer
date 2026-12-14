@@ -34,6 +34,9 @@
 ;   Builder and the Browser are ticked by default and skipped quietly when the
 ;   PC is offline. Only their pinned versions, AVATAR_VER / EARTHVIEW_VER /
 ;   MODELBUILDER_VER / BROWSER_VER, are passed.)
+;   PLAY_VER         OPTIONAL: pinned version of DXR Play, downloaded when ticked
+;                    like Avatar. Passed only when versions.json has a `play` pin
+;                    (the first release adds it); without it the row compiles out.
 ;   BUNDLE_STAGE     absolute path to dir containing the staged .exe files + LICENSE
 ;   OUTPUT_DIR       absolute path for OutFile
 
@@ -69,6 +72,9 @@
 !endif
 !ifdef EARTHVIEW_EXE
     !error "EARTHVIEW_EXE is defined: DXR EarthView is downloaded from the catalog when ticked, never embedded"
+!endif
+!ifdef PLAY_EXE
+    !error "PLAY_EXE is defined: DXR Play is downloaded from the catalog when ticked, never embedded"
 !endif
 !ifdef MODELBUILDER_EXE
     !error "MODELBUILDER_EXE is defined: DXR Model Builder is downloaded from the catalog when ticked, never embedded"
@@ -268,6 +274,9 @@ Var G_ModelViewerInstalled
 Var G_MediaPlayerInstalled
 Var G_AvatarInstalled
 Var G_EarthViewInstalled
+!ifdef PLAY_VER
+Var G_PlayInstalled
+!endif
 Var G_ModelBuilderInstalled
 Var G_BrowserInstalled
 
@@ -306,6 +315,9 @@ Var G_ModelViewerVer
 Var G_MediaPlayerVer
 Var G_AvatarVer
 Var G_EarthViewVer
+!ifdef PLAY_VER
+Var G_PlayVer
+!endif
 Var G_ModelBuilderVer
 Var G_BrowserVer
 
@@ -859,6 +871,11 @@ Function InstFilesShowLogo
     !insertmacro LogoFile "media-player"
     !insertmacro LogoFile "avatar"
     !insertmacro LogoFile "earthview"
+!ifdef PLAY_VER
+    ; No artwork of its own yet: the neutral DisplayXR logo under its key. Once
+    ; assets/logos/dxr-play.png exists, use LogoFile "dxr-play" like the others.
+    !insertmacro ArtFile "${LOGO_DIR}\displayxr" "$PLUGINSDIR\logo_dxr-play.bmp"
+!endif
     !insertmacro LogoFile "browser"
 
     ; Move NSIS's own controls (status 1006, progress 1004, details list
@@ -2036,6 +2053,10 @@ FunctionEnd
 ; An installed demo comes up ticked (.onInit), so a user who already has one
 ; keeps getting updates unless they untick it.
 ;
+; CATALOG_ROW_KEEP defined around the insertion (and around the row's LogBefore)
+; opts ONE row out of the removal: unticked + installed -> left installed,
+; never uninstalled. Only DXR Play uses it. !undef it right after.
+;
 ; Args: SecIdx (${SecXxx}, the section's own index)  Human  CatId  ArpKey
 ;       MarkerKey (HKLM subkey holding the Version value dxr-get reads, e.g.
 ;       Software\DisplayXR\Demos\Avatar)  InstalledVar  VerVar  PinVer
@@ -2068,6 +2089,10 @@ FunctionEnd
             Call CatalogInstall
         ${EndIf}
     ${ElseIf} ${InstalledVar} == 1
+!ifdef CATALOG_ROW_KEEP
+        DetailPrint "${Human}: not ticked - left installed, not updated. Remove it from Windows' installed apps."
+        ${BLog} "${Human}: not ticked, left installed (${VerVar})."
+!else
         DetailPrint "Removing ${Human}..."
         ReadRegStr $1 HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${ArpKey}" "UninstallString"
         ${If} $1 != ""
@@ -2075,6 +2100,7 @@ FunctionEnd
             !insertmacro ExecChild '$1 /S'
             !insertmacro ChildRemoved "${Human}" $0
         ${EndIf}
+!endif
     ${EndIf}
 !macroend
 
@@ -2874,6 +2900,21 @@ SectionGroup /e "Demos & samples" SecGrpDemos
         !insertmacro CatalogDemoSection ${SecEarthView} "DXR EarthView" "earthview" "DisplayXREarthView" "Software\DisplayXR\Demos\EarthView" \
             $G_EarthViewInstalled $G_EarthViewVer "${EARTHVIEW_VER}"
     SectionEnd
+
+!ifdef PLAY_VER
+    ; DXR Play: shows the games on this PC in 3D. Same rules as Avatar and
+    ; EarthView (UNTICKED on a fresh install, downloaded when ticked, pre-ticked
+    ; in .onInit when already installed), with one difference: unticking it
+    ; never runs its uninstaller (CATALOG_ROW_KEEP), and neither does the
+    ; bundle's uninstaller. Its silent uninstall is not ready to be run
+    ; unattended; remove the opt-out once a release has that fixed.
+    Section /o "DXR Play" SecPlay
+        !define CATALOG_ROW_KEEP
+        !insertmacro CatalogDemoSection ${SecPlay} "DXR Play" "dxr-play" "DXRPlay" "Software\DisplayXR\Play" \
+            $G_PlayInstalled $G_PlayVer "${PLAY_VER}"
+        !undef CATALOG_ROW_KEEP
+    SectionEnd
+!endif
 SectionGroupEnd
 
 SectionGroup /e "Web" SecGrpWeb
@@ -3086,7 +3127,11 @@ FunctionEnd
     ${If} ${SectionIsSelected} ${SecIdx}
         StrCpy $R1 "$R1; ticked"
     ${ElseIf} ${InstalledVar} == 1
+!ifdef CATALOG_ROW_KEEP
+        StrCpy $R1 "$R1; not ticked, left installed"
+!else
         StrCpy $R1 "$R1; NOT ticked, so it is removed"
+!endif
     ${Else}
         StrCpy $R1 "$R1; not ticked, nothing to do"
     ${EndIf}
@@ -3143,6 +3188,11 @@ Function StartInstallLog
     !insertmacro LogBefore "DXR Media Player" $G_MediaPlayerInstalled $G_MediaPlayerVer ${SecMediaPlayer} "${MEDIAPLAYER_VER}"
     !insertmacro LogBefore "DXR Avatar" $G_AvatarInstalled $G_AvatarVer ${SecAvatar} "${AVATAR_VER} (downloaded when ticked)"
     !insertmacro LogBefore "DXR EarthView" $G_EarthViewInstalled $G_EarthViewVer ${SecEarthView} "${EARTHVIEW_VER} (downloaded when ticked)"
+!ifdef PLAY_VER
+    !define CATALOG_ROW_KEEP
+    !insertmacro LogBefore "DXR Play" $G_PlayInstalled $G_PlayVer ${SecPlay} "${PLAY_VER} (downloaded when ticked)"
+    !undef CATALOG_ROW_KEEP
+!endif
     !insertmacro LogBefore "DXR Browser" $G_BrowserInstalled $G_BrowserVer ${SecBrowser} "${BROWSER_VER} (downloaded when ticked)"
     ${If} $G_RepairList != ""
         StrCpy $R1 $G_RepairList -2      ; drop the trailing ", "
@@ -3412,6 +3462,10 @@ Function .onInit
     StrCpy $G_MediaPlayerInstalled 0
     StrCpy $G_AvatarInstalled  0
     StrCpy $G_EarthViewInstalled 0
+!ifdef PLAY_VER
+    StrCpy $G_PlayInstalled    0
+    StrCpy $G_PlayVer          ""
+!endif
     StrCpy $G_ModelBuilderInstalled 0
     StrCpy $G_BrowserInstalled 0
     StrCpy $G_ChildFailures    ""
@@ -3515,6 +3569,16 @@ Function .onInit
     ${If} $0 != ""
         !insertmacro SelectSection ${SecEarthView}
     ${EndIf}
+
+!ifdef PLAY_VER
+    ; DXR Play - UNCHECKED by default (Section /o; downloaded when ticked).
+    ; Pre-checked when already installed, so it keeps being updated. ScanContent
+    ; 0, as for the browser: its folder holds third-party files.
+    !insertmacro DetectComponent "DXRPlay" $G_PlayInstalled $G_PlayVer "DXR Play" 0
+    ${If} $0 != ""
+        !insertmacro SelectSection ${SecPlay}
+    ${EndIf}
+!endif
 
     ; Browser - TICKED by default (David, 2026-12-09; downloaded when ticked,
     ; skipped when current, skipped quietly when offline). ARP key
@@ -3644,6 +3708,9 @@ LangString DESC_SecMediaPlayer ${LANG_ENGLISH} "Stereo 3D photo/video media play
 LangString DESC_SecAvatar    ${LANG_ENGLISH} "See-through 3D avatar over the live screen. Standalone DisplayXR app. Optional: downloaded from the DisplayXR Catalog when ticked (needs an internet connection)."
 LangString DESC_SecBrowser   ${LANG_ENGLISH} "Web browser that shows inline 3D on web pages. A separate download of about 220 MB from the DisplayXR Catalog (skipped if already current; skipped without an error when this PC is offline). Untick it to leave the browser out."
 LangString DESC_SecEarthView ${LANG_ENGLISH} "Streaming 3D city viewer on Google Photorealistic 3D Tiles. Needs a Google Map Tiles API key. Standalone DisplayXR app. Optional: downloaded from the DisplayXR Catalog when ticked (needs an internet connection)."
+!ifdef PLAY_VER
+LangString DESC_SecPlay      ${LANG_ENGLISH} "Shows the games on this PC in 3D on a DisplayXR display. Optional: downloaded from the DisplayXR Catalog when ticked (needs an internet connection). Unticking it does not remove an installed copy: do that from Windows' installed apps."
+!endif
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
     !insertmacro MUI_DESCRIPTION_TEXT ${SecRuntime} $(DESC_SecRuntime)
@@ -3660,6 +3727,9 @@ LangString DESC_SecEarthView ${LANG_ENGLISH} "Streaming 3D city viewer on Google
     !insertmacro MUI_DESCRIPTION_TEXT ${SecMediaPlayer} $(DESC_SecMediaPlayer)
     !insertmacro MUI_DESCRIPTION_TEXT ${SecAvatar} $(DESC_SecAvatar)
     !insertmacro MUI_DESCRIPTION_TEXT ${SecEarthView} $(DESC_SecEarthView)
+!ifdef PLAY_VER
+    !insertmacro MUI_DESCRIPTION_TEXT ${SecPlay} $(DESC_SecPlay)
+!endif
     !insertmacro MUI_DESCRIPTION_TEXT ${SecBrowser} $(DESC_SecBrowser)
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
@@ -3684,6 +3754,7 @@ LangString DESC_SecEarthView ${LANG_ENGLISH} "Streaming 3D city viewer on Google
 ; subkeys (per PR DisplayXR/displayxr-runtime#291 fix #4). The chain
 ; gracefully skips any child whose ARP key is absent — covers
 ; partial-install scenarios from the Components page.
+; DXR Play is deliberately NOT in the chain: it is left installed (see SecPlay).
 
 Section "Uninstall"
     Var /GLOBAL ChildUninstall

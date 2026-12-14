@@ -124,6 +124,9 @@ set "COMPONENT_EXE_mediaplayer_demo=DisplayXRMediaPlayerSetup-*.exe"
 :: browser (DXR Browser, catalog id `browser`) is wired the same way, TICKED by
 :: default (David, 2026-12-09): a ~220 MB download fetched by dxr-get, never
 :: embedded. Its tags are vX.Y.Z (preview-X.Y.Z before v1.0.0).
+:: play (DXR Play, catalog id `dxr-play`) is wired like avatar_demo: unticked,
+:: fetched by dxr-get only when ticked. OPTIONAL pin: versions.json has no play
+:: field until its first release adds it, and until then the bundle has no row.
 :: scripts\check_bundle_coverage.ps1 checks this wiring ($CatalogOnWindows).
 
 :: --- Read pins from versions.json ---
@@ -144,6 +147,7 @@ call :read_pin avatar_demo AVATAR_TAG
 call :read_pin earthview_demo EARTHVIEW_TAG
 call :read_pin model_builder MODELBUILDER_TAG
 call :read_pin browser     BROWSER_TAG
+call :read_pin play        PLAY_TAG
 
 if "%RUNTIME_TAG%"=="" ( echo ERROR: versions.json missing 'runtime' pin & exit /b 1 )
 if "%SHELL_TAG%"==""   ( echo ERROR: versions.json missing 'shell' pin & exit /b 1 )
@@ -191,6 +195,7 @@ set "MODELVIEWER_VER=%MODELVIEWER_TAG%"
 set "MEDIAPLAYER_VER=%MEDIAPLAYER_TAG%"
 set "AVATAR_VER=%AVATAR_TAG%"
 set "EARTHVIEW_VER=%EARTHVIEW_TAG%"
+set "PLAY_VER=%PLAY_TAG%"
 :: model_builder tags carry their own prefix (model-builder-v1.2.0 -> 1.2.0).
 set "MODELBUILDER_VER=%MODELBUILDER_TAG:model-builder-=%"
 :: browser tags were preview-X.Y.Z before v1.0.0 (browser-pvt#120); strip either shape.
@@ -208,6 +213,11 @@ if /i "%AVATAR_VER:~0,1%"=="v" set "AVATAR_VER=%AVATAR_VER:~1%"
 if /i "%EARTHVIEW_VER:~0,1%"=="v" set "EARTHVIEW_VER=%EARTHVIEW_VER:~1%"
 if /i "%MODELBUILDER_VER:~0,1%"=="v" set "MODELBUILDER_VER=%MODELBUILDER_VER:~1%"
 if /i "%BROWSER_VER:~0,1%"=="v" set "BROWSER_VER=%BROWSER_VER:~1%"
+:: The play pin is optional. cmd cannot even PARSE a %VAR:~0,1% of an empty
+:: variable on an if line, so jump over the line instead of guarding it inline.
+if "%PLAY_TAG%"=="" goto :play_ver_done
+if /i "%PLAY_VER:~0,1%"=="v" set "PLAY_VER=%PLAY_VER:~1%"
+:play_ver_done
 
 echo ==^> DisplayXR bundle build
 echo     bundle:      v%BUNDLE_VERSION%
@@ -225,6 +235,8 @@ echo     avatar:      %AVATAR_TAG%
 echo     earthview:   %EARTHVIEW_TAG%
 echo     model_builder: %MODELBUILDER_TAG% ^(optional, downloaded when ticked^)
 echo     browser:     %BROWSER_TAG% ^(optional, downloaded when ticked^)
+if not "%PLAY_TAG%"=="" echo     play:        %PLAY_TAG% ^(optional, downloaded when ticked^)
+if "%PLAY_TAG%"=="" echo     play:        no pin yet, so no DXR Play row in this bundle
 
 :: --- Download each component's installer into _stage\<name>\ ---
 call :download_component runtime     %RUNTIME_TAG% || exit /b 1
@@ -288,6 +300,9 @@ echo ==^> makensis -^> %OUT_DIR%\DisplayXRBundle-%BUNDLE_VERSION%.exe
 :: Without LEIACONV_EXE the .nsi compiles the section out entirely.
 set "LEIACONV_DEFS="
 if /i "%LEIACONV_CHAIN%"=="chain" set LEIACONV_DEFS="/DLEIACONV_EXE=%LEIACONV_EXE_FILE%" "/DLEIACONV_VER=%LEIACONV_VER%"
+:: Without PLAY_VER the .nsi compiles the DXR Play row out entirely.
+set "PLAY_DEFS="
+if not "%PLAY_VER%"=="" set PLAY_DEFS="/DPLAY_VER=%PLAY_VER%"
 
 :: Quote every /D value so makensis doesn't tokenize on whitespace when
 :: BUNDLE_STAGE / OUT_DIR contains a space (e.g. dev machines under
@@ -316,6 +331,7 @@ makensis ^
     "/DEARTHVIEW_VER=%EARTHVIEW_VER%" ^
     "/DMODELBUILDER_VER=%MODELBUILDER_VER%" ^
     "/DBROWSER_VER=%BROWSER_VER%" ^
+    %PLAY_DEFS% ^
     "/DBUNDLE_STAGE=%BUNDLE_STAGE%" ^
     "/DOUTPUT_DIR=%OUT_DIR%" ^
     "%REPO_ROOT%\installer\windows\DisplayXRBundleInstaller.nsi"

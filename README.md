@@ -33,6 +33,7 @@ Version 1 of the bundle ships unsigned. SmartScreen / Gatekeeper show a one-time
 | Open Conversion provider (open-model 2D→3D) | — (no macOS build today) | ✅ | ⏳ ships a per-user tarball, not a `.deb` |
 | Demos: DXR Splat Viewer, DXR Model Viewer, DXR Media Player | ✅ | ✅ | ✅ |
 | Optional demos: DXR Avatar, DXR EarthView — offered **unticked** (ticked when already installed, so an install keeps updating) | ✅ embedded, unticked | ✅ **downloaded when ticked** (not embedded) | — not in the tarball; the README says where to get the `.deb`s |
+| DXR Play (shows the games on a PC in 3D) — offered **unticked**; the row appears once DXR Play has its first release | — (Windows app) | ✅ **downloaded when ticked** (not embedded) | — (Windows app) |
 | DXR Model Builder (research preview, non-commercial) — **ticked by default**; skipped when current, skipped without an error when offline | — (no macOS build) | ✅ **downloaded when ticked** (not embedded) | — not in the tarball |
 
 On macOS the Shell, the Leia SR plug-in and MCP Tools are ticked by default, as on Windows; a component whose binaries cannot run on the Mac is shown greyed out. Other components join the macOS bundle as they publish `.pkg` artifacts.
@@ -53,6 +54,10 @@ On **macOS** productbuild cannot download, so both stay embedded but start untic
 installed. The **Linux** tarball leaves them out (`setup-displayxr --with-demos` still installs all
 five). The **Android** installer app lists them as opt-in boxes like the browser; the adb tablet
 bundle still carries them.
+
+**DXR Play** is a Windows row of the same kind (`dxr-get install dxr-play`), with one difference:
+unticking it, or uninstalling the bundle, leaves an installed copy in place. Remove it from Windows'
+installed apps.
 
 **DXR Model Builder (research preview)** is a third Windows row of the same kind, in the
 *Conversion providers* group: ticked by default (skipped when current; skipped without an error when

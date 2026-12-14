@@ -171,6 +171,12 @@ app makes them opt-in boxes. `check_bundle_coverage.ps1` (`$CatalogOnWindows`) h
 wiring. The sections, their detection and the uninstaller entries stay, so existing installs keep
 updating and are still removed.
 
+**DXR Play (`SecPlay`, catalog id `dxr-play`, pin `play`) follows the same rules: Windows only, unticked.**
+Two differences. Its pin is OPTIONAL: until the first release adds `play` to `versions.json`, `PLAY_VER`
+is not passed and the row compiles out. And the bundle never runs its uninstaller: `CATALOG_ROW_KEEP`
+opts the row out of `CatalogDemoSection`'s removal, and the bundle's uninstall section leaves it out.
+Its silent uninstall is not ready to be run unattended; drop both once a release has that fixed.
+
 **DXR Model Builder is a third download-on-tick row (David, 2026-12-04): Windows only. TICKED by default
 since David, 2026-12-09** (it builds nothing until the user opts in to a research model and accepts its
 licence, so default-on costs only the first download). Offline, it is skipped QUIETLY: `G_CatQuietOffline`
