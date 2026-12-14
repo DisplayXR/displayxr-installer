@@ -47,6 +47,8 @@ Every source PNG is the component's own existing art (DisplayXR org repos, as of
   media-player.png         displayxr-demo-mediaplayer   displayxr/icon.png
   avatar.png               displayxr-demo-avatar        windows/displayxr/avatar_icon.png
   earthview.png            displayxr-demo-earthview     windows/displayxr/earthview_icon.png
+  dxr-play.png             displayxr-play-pvt
+                           win/launcher/DisplayXR.Play.Launcher/Assets/displayxr-play.ico (256 px)
   browser.png              displayxr-browser-pvt branding/icons/kit/product_logo_256.png
                            -- the brand art its installer icon and chrome.exe are built from
   hands.png                displayxr-ultraleap installer/assets/displayxr-hands.ico (256 px)
