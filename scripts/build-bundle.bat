@@ -213,7 +213,11 @@ if /i "%AVATAR_VER:~0,1%"=="v" set "AVATAR_VER=%AVATAR_VER:~1%"
 if /i "%EARTHVIEW_VER:~0,1%"=="v" set "EARTHVIEW_VER=%EARTHVIEW_VER:~1%"
 if /i "%MODELBUILDER_VER:~0,1%"=="v" set "MODELBUILDER_VER=%MODELBUILDER_VER:~1%"
 if /i "%BROWSER_VER:~0,1%"=="v" set "BROWSER_VER=%BROWSER_VER:~1%"
-if not "%PLAY_VER%"=="" if /i "%PLAY_VER:~0,1%"=="v" set "PLAY_VER=%PLAY_VER:~1%"
+:: The play pin is optional. cmd cannot even PARSE a %VAR:~0,1% of an empty
+:: variable on an if line, so jump over the line instead of guarding it inline.
+if "%PLAY_TAG%"=="" goto :play_ver_done
+if /i "%PLAY_VER:~0,1%"=="v" set "PLAY_VER=%PLAY_VER:~1%"
+:play_ver_done
 
 echo ==^> DisplayXR bundle build
 echo     bundle:      v%BUNDLE_VERSION%
