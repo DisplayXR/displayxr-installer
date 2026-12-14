@@ -115,12 +115,17 @@ $CatalogOnWindows = @{
     # $IntentionallyUnbundled for that reason. Downloaded by dxr-get (~220 MB),
     # never embedded in the .exe.
     browser        = 'browser'
+    # DXR Play: unticked, downloaded when ticked. Listed ahead of the key: its
+    # first release's versions-bump ADDS `play` to versions.json and mirrors it
+    # here. Until then the row compiles out (no PLAY_VER).
+    play           = 'dxr-play'
 }
 
 # Download-on-tick pins with no macOS .pkg, so build-bundle.sh has nothing to
 # chain: the macOS check is skipped for these (and only these), with the reason.
 # Every other $CatalogOnWindows pin is still embedded on macOS and checked there.
 $NotOnMacOS = @{
+    play = 'DXR Play is a Windows app: there is no macOS build.'
     browser = 'Not chained by the macOS bundle (yet): the browser ships macOS as a .dmg (DisplayXR-Browser-X.Y.Z-mac-arm64.dmg), not a .pkg, so productbuild has no component package to embed, and a productbuild bundle cannot download. Users install it from the browser release. Windows-only in the bundle as of David, 2026-12-09.'
     model_builder = 'Windows and Linux only: the model builder (displayxr-conversion-open, model-builder-vX.Y.Z) ships DisplayXRModelBuilderSetup-*.exe and a Linux .deb/tarball, no macOS .pkg. The Linux tarball does not carry it either (unticked there means not in the tarball).'
 }
@@ -153,6 +158,16 @@ foreach ($s in $skipped) {
 
 $winOrphans = @()
 $macOrphans = @()
+# A catalog row listed ahead of its pin must exist already, or the first release
+# that adds the key would turn this check red on main.
+foreach ($c in $CatalogOnWindows.Keys) {
+    if ($allPins -contains $c) { continue }  # checked below
+    if ($nsi -notmatch ('(?m)^\s*!insertmacro\s+CatalogDemoSection\s+\$\{\w+\}\s+"[^"]+"\s+"' + [regex]::Escape($CatalogOnWindows[$c]) + '"')) {
+        $winOrphans += "$c (no pin yet, and no CatalogDemoSection for catalog id '$($CatalogOnWindows[$c])' in the .nsi)"
+    } else {
+        Write-Host "AHEAD: '$c' has no pin yet; its download-on-tick row is in place and compiles out until it has one."
+    }
+}
 foreach ($c in $components) {
     if ($CatalogOnWindows.ContainsKey($c)) {
         $id = $CatalogOnWindows[$c]
