@@ -3689,25 +3689,27 @@ FunctionEnd
 
 ;--------------------------------
 ; Section descriptions — shown as tooltips on hover (SMALLDESC layout).
+; The box shows two lines: keep each text under about 90 characters, or its end
+; is cut off.
 ;--------------------------------
 
 LangString DESC_SecRuntime ${LANG_ENGLISH} "Core OpenXR runtime, service, and native compositors. Required by every other component."
 LangString DESC_SecShell   ${LANG_ENGLISH} "Spatial workspace + window manager for 3D apps. Multi-app layouts, chrome, file picker."
 LangString DESC_SecMcp     ${LANG_ENGLISH} "Claude / AI control adapter for DisplayXR. Required for the displayxr-mcp Tools experience."
-LangString DESC_SecModelBuilder ${LANG_ENGLISH} "Research preview, non-commercial use only. A tool that builds research-only 2D-to-3D models on this PC from their official files when you ask for one; it builds nothing by itself. Downloaded from the DisplayXR Catalog (skipped if already current; skipped without an error when this PC is offline)."
-LangString DESC_SecOpenConv ${LANG_ENGLISH} "Open-model 2D-to-3D conversion provider: depth from images and video on ONNX Runtime/DirectML, for displays without a vendor conversion module. Models download on first use."
+LangString DESC_SecModelBuilder ${LANG_ENGLISH} "Research preview, non-commercial. Builds 2D-to-3D models on this PC when you ask for one."
+LangString DESC_SecOpenConv ${LANG_ENGLISH} "Turns 2D photos and video into 3D with open models. Works without a Leia display."
 !ifdef LEIACONV_EXE
-LangString DESC_SecLeiaConv ${LANG_ENGLISH} "2D-to-3D conversion from the display maker. Needs the Leia conversion runtime: downloaded from the DisplayXR Catalog when a Leia SR display is connected and it is missing, under the display maker's own licence."
+LangString DESC_SecLeiaConv ${LANG_ENGLISH} "2D-to-3D conversion for Leia SR displays. Fetches the Leia conversion runtime if needed."
 !endif
-LangString DESC_SecLeia    ${LANG_ENGLISH} "Display processor plug-in for Leia SR 3D monitors. Safe to install on any PC: it stays inactive until the monitor's own platform software is installed (before or after DisplayXR)."
+LangString DESC_SecLeia    ${LANG_ENGLISH} "Needed for Leia SR 3D displays. Harmless on other PCs: it stays inactive."
 LangString DESC_SecGauss   ${LANG_ENGLISH} "Sample 3D scene viewer (Gaussian splatting renderer). Standalone DisplayXR app."
 LangString DESC_SecModelViewer ${LANG_ENGLISH} "glTF 2.0 PBR model viewer (.glb/.gltf). Standalone DisplayXR app."
 LangString DESC_SecMediaPlayer ${LANG_ENGLISH} "Stereo 3D photo/video media player. Standalone DisplayXR app."
-LangString DESC_SecAvatar    ${LANG_ENGLISH} "See-through 3D avatar over the live screen. Standalone DisplayXR app. Optional: downloaded from the DisplayXR Catalog when ticked (needs an internet connection)."
-LangString DESC_SecBrowser   ${LANG_ENGLISH} "Web browser that shows inline 3D on web pages. A separate download of about 220 MB from the DisplayXR Catalog (skipped if already current; skipped without an error when this PC is offline). Untick it to leave the browser out."
-LangString DESC_SecEarthView ${LANG_ENGLISH} "Streaming 3D city viewer on Google Photorealistic 3D Tiles. Needs a Google Map Tiles API key. Standalone DisplayXR app. Optional: downloaded from the DisplayXR Catalog when ticked (needs an internet connection)."
+LangString DESC_SecAvatar    ${LANG_ENGLISH} "See-through 3D avatar over the live screen. Downloaded during setup."
+LangString DESC_SecBrowser   ${LANG_ENGLISH} "Web browser that shows 3D inside web pages. Downloaded during setup (about 220 MB)."
+LangString DESC_SecEarthView ${LANG_ENGLISH} "3D cities from Google. Needs a Google Map Tiles API key. Downloaded during setup."
 !ifdef PLAY_VER
-LangString DESC_SecPlay      ${LANG_ENGLISH} "Shows PC games from your Steam library in 3D. Few games are tested so far. Optional: downloaded from the DisplayXR Catalog when ticked (needs an internet connection). Unticking it does not remove an installed copy: do that from Windows' installed apps."
+LangString DESC_SecPlay      ${LANG_ENGLISH} "Shows PC games from your Steam library in 3D. Few tested so far. Downloaded during setup."
 !endif
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
