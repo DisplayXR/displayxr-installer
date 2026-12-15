@@ -164,6 +164,16 @@ object Catalog {
             optIn = true,
             assetMatch = ANY_APK,
         ),
+        // Marble: part of the default set (David, 2026-12-14). Its package name does
+        // not follow the other demos' `<name>_vk_android` shape.
+        Component(
+            id = "marble",
+            displayName = "DXR Marble",
+            repo = "DisplayXR/displayxr-demo-marble",
+            pinField = "marble_demo",
+            packageName = "com.displayxr.demo.marble",
+            assetMatch = ANY_APK,
+        ),
         // The camera app: part of the default set (David, 2026-12-06). It takes 3D
         // photos and video with the device's stereo camera pair, so it is only
         // useful on a device that has one; it is installed everywhere all the same,

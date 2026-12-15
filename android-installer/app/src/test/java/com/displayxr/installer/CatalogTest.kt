@@ -67,6 +67,13 @@ class CatalogTest {
     }
 
     @Test
+    fun `marble picks its one apk`() {
+        // displayxr-demo-marble v0.1.0: the release's only asset.
+        val assets = listOf("DisplayXRMarble-0.1.0.apk")
+        assertEquals(assets, pick("marble", assets))
+    }
+
+    @Test
     fun `the camera app picks its one apk`() {
         // displayxr-camera v0.1.0: the release's only asset.
         val assets = listOf("DisplayXR-Camera-0.1.0-android-arm64.apk")
@@ -100,9 +107,9 @@ class CatalogTest {
         assertEquals(listOf("earthview", "avatar", "browser"), Catalog.COMPONENTS.filter { it.optIn }.map { it.id })
         assertEquals(Catalog.COMPONENTS.filter { it.optIn }, Catalog.OPT_IN)
         assertEquals("runtime", Catalog.COMPONENTS.first().id)
-        // The other three demos and the camera app stay in the default set.
+        // The other three demos, Marble and the camera app stay in the default set.
         assertEquals(
-            listOf("modelviewer", "mediaplayer", "gaussiansplat", "camera"),
+            listOf("modelviewer", "mediaplayer", "gaussiansplat", "marble", "camera"),
             Catalog.COMPONENTS.filter { !it.optIn && it.id != "runtime" }.map { it.id },
         )
     }

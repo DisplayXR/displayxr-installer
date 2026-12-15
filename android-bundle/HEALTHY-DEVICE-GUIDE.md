@@ -11,7 +11,7 @@ A working 3D setup is five pieces. Four of them must match each other.
 | Display service | `com.leialoft.display.config` | The vendor 3D engine (CNSDK core), lens and backlight control. An update to a built-in app. |
 | Head-tracking service | `com.leia.headtrackingservice` | Owns the front tracking camera and reports where your eyes are. An update to a built-in app. |
 | DisplayXR runtime | `org.freedesktop.monado.openxr_runtime.out_of_process` (app name *DisplayXR*) | The OpenXR runtime. Carries the Leia plug-in and the CNSDK loader, which must match the two services. |
-| DisplayXR apps | `com.displayxr.*` | Model Viewer, Gaussian Splat, Media Player, EarthView, Avatar. |
+| DisplayXR apps | `com.displayxr.*` | Model Viewer, Gaussian Splat, Media Player, EarthView, Avatar, Marble, Camera. |
 | DisplayXR Browser | `org.chromium.chrome` (app name *DisplayXR Browser*) | Web pages with glasses-free inline 3D. The only app that talks to the runtime as a separate background service. |
 
 **Always install a matched set.** Every release bundle pins one CNSDK version for both services and builds the runtime against exactly that version. Updating only one service, or a runtime from a different bundle, gives a stack that starts without errors and then weaves nothing or tracks nothing.
