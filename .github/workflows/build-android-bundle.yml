@@ -144,6 +144,7 @@ jobs:
           set_pin MODELVIEWER_TAG modelviewer_demo
           set_pin EARTHVIEW_TAG   earthview_demo
           set_pin MEDIAPLAYER_TAG mediaplayer_demo
+          set_pin MARBLE_TAG      marble_demo
           set_pin CAMERA_TAG      camera_app
           [ "$fail" -eq 0 ] || exit 1
 
@@ -209,7 +210,7 @@ jobs:
           rm -rf "$lic"
           ls -l "_bundle/$BUNDLE/licenses"
 
-      - name: Download the runtime, the browser, the five demos and the camera app
+      - name: Download the runtime, the browser, the six demos and the camera app
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -250,7 +251,8 @@ jobs:
             "displayxr-demo-gaussiansplat|$GAUSS_TAG|DisplayXRGaussianSplat-*.apk" \
             "displayxr-demo-modelviewer|$MODELVIEWER_TAG|DisplayXRModelViewer-*.apk" \
             "displayxr-demo-earthview|$EARTHVIEW_TAG|DisplayXREarthView-*-android.apk" \
-            "displayxr-demo-mediaplayer|$MEDIAPLAYER_TAG|DisplayXRMediaPlayer-*.apk" ; do
+            "displayxr-demo-mediaplayer|$MEDIAPLAYER_TAG|DisplayXRMediaPlayer-*.apk" \
+            "displayxr-demo-marble|$MARBLE_TAG|DisplayXRMarble-*.apk" ; do
             repo=${e%%|*}; rest=${e#*|}; tag=${rest%%|*}; pat=${rest##*|}
             echo "-- $repo @ $tag  ($pat)"
             gh release download "$tag" -R "DisplayXR/$repo" -D "$b/apks/3-demos" --clobber -p "$pat"
@@ -280,14 +282,14 @@ jobs:
           one 'apks/1-cnsdk-services/headTracking-service-release-*.apk'
           one "apks/2-displayxr-runtime/DisplayXR-Runtime-$V-*-android-arm64.apk"
           one 'apks/4-browser/DisplayXR-Browser-*-android-arm64.apk'
-          for g in DisplayXRAvatar DisplayXRGaussianSplat DisplayXRModelViewer DisplayXREarthView DisplayXRMediaPlayer; do
+          for g in DisplayXRAvatar DisplayXRGaussianSplat DisplayXRModelViewer DisplayXREarthView DisplayXRMediaPlayer DisplayXRMarble; do
             one "apks/3-demos/$g-*.apk"
           done
           one 'apks/3-demos/DisplayXR-Camera-*-android-arm64.apk'
-          # Ten, and only ten. A stray eleventh APK (e.g. the sim-display runtime landing in
+          # Eleven, and only eleven. A stray twelfth APK (e.g. the sim-display runtime landing in
           # the runtime slot) would be installed by the harness without comment.
           n=$(find apks -name '*.apk' | wc -l | tr -d ' ')
-          [ "$n" = 10 ] || { echo "::error::bundle holds $n APKs, expected 10"; find apks -name '*.apk' | sort | sed 's/^/      /'; fail=1; }
+          [ "$n" = 11 ] || { echo "::error::bundle holds $n APKs, expected 11"; find apks -name '*.apk' | sort | sed 's/^/      /'; fail=1; }
           [ "$fail" -eq 0 ] || exit 1
 
       # ---------------------------------------------------------------------------
@@ -345,7 +347,7 @@ jobs:
           # Top level of the bundle folder, beside INSTALL.md: it is the easiest route.
           # NOT under apks/ — every harness script sweeps apks/*/*.apk, and an installer
           # APK there would be installed by install-from-computer.sh as if it were part
-          # of the stack (and break the ten-APK count the gates assert).
+          # of the stack (and break the eleven-APK count the gates assert).
           cp "$A" "$b/$OUT"
           mkdir -p _installer
           cp "$A" "_installer/$OUT"
@@ -558,6 +560,7 @@ jobs:
               *DisplayXRModelViewer-*)       echo "DisplayXR/displayxr-demo-modelviewer|$MODELVIEWER_TAG" ;;
               *DisplayXREarthView-*)         echo "DisplayXR/displayxr-demo-earthview|$EARTHVIEW_TAG" ;;
               *DisplayXRMediaPlayer-*)       echo "DisplayXR/displayxr-demo-mediaplayer|$MEDIAPLAYER_TAG" ;;
+              *DisplayXRMarble-*)            echo "DisplayXR/displayxr-demo-marble|$MARBLE_TAG" ;;
               *DisplayXR-Camera-*)           echo "DisplayXR/displayxr-camera|$CAMERA_TAG" ;;
               *) echo "?|?" ;;
             esac
@@ -671,7 +674,7 @@ jobs:
           # A half-written MANIFEST looks plausible and documents a bundle that is not this
           # one, so prove it is complete rather than assuming the generator ran to the end.
           rows=$(grep -c '^| `apks/' MANIFEST.md || true)
-          [ "$rows" = 10 ] || { echo "::error::MANIFEST.md lists $rows APKs, expected 10 — generation stopped early"; exit 1; }
+          [ "$rows" = 11 ] || { echo "::error::MANIFEST.md lists $rows APKs, expected 11 — generation stopped early"; exit 1; }
           grep -q 'NOT hardware-verified' MANIFEST.md || { echo "::error::MANIFEST.md lost its verification caveat"; exit 1; }
           grep -q "^| \`$INSTALLER_APK\` | \`com.displayxr.installer\`" MANIFEST.md || { echo "::error::MANIFEST.md has no row for $INSTALLER_APK"; exit 1; }
           for f in LICENSE-3RD-PARTY.txt LICENSE.txt ZMQ.AUTHORS.txt SIMDJSON.AUTHORS.txt; do
