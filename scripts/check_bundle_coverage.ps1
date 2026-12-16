@@ -90,7 +90,6 @@ $nsi    = Get-Content -Raw $nsiPath
 $IntentionallyUnbundled = @{
       cnsdk_services = 'Android only, and not installable by setup-displayxr at all: it pins the pair of CNSDK display-service APKs on the PRIVATE repo LeiaInc/CNSDK, fetched with LEIALOFT_GITHUB_TOKEN by build-android-bundle.yml to assemble the Android tablet bundle. The desktop bundle is Windows/macOS installers and has no Android lane to chain it into. This is the pin that made versions.json membership mean "desktop orchestrator installs it OR a platform bundle pins it".'
     camera_app = 'Android only. DXR Camera, DisplayXR/displayxr-camera: the 3D photo and video app for a device with a stereo camera pair. It ships one Android APK and no desktop installer, so there is nothing for the desktop bundle or setup-displayxr to chain. build-android-bundle.yml puts it in the Android tablet bundle and the Android installer app installs it by default (David, 2026-12-06).'
-    marble_demo = 'Android only. DXR Marble, DisplayXR/displayxr-demo-marble: a tilt-controlled marble maze. It ships one Android APK and no desktop installer, so there is nothing for the desktop bundle or setup-displayxr to chain. build-android-bundle.yml puts it in the Android tablet bundle and the Android installer app installs it by default (David, 2026-12-14). Remove this entry when a desktop installer exists and the bundle chains it.'
     leia_conversion = "CONDITIONAL, and not chained by this bundle: the pinned Leia SR plug-in (leia_plugin) is older than v$LeiaConversionMinPlugin and still carries the conversion provider itself, so its installer would take the provider registration back from the component (Windows) and the two packages conflict (Linux). The component is wired into every build script behind scripts/leia_conversion_gate.ps1 and is chained - and required - from the first bundle whose leia_plugin pin is >= v$LeiaConversionMinPlugin. Until then: setup-displayxr --with leia-conversion. It needs the display maker's conversion runtime, which has its own installer and is never fetched by DisplayXR."
     tracking_open = 'NOT RELEASED YET (listed ahead of the key: the first release whose versions-bump dispatch reaches the runtime ADDS it to versions.json and mirrors it here in the same run). Open camera tracking provider, DisplayXR/displayxr-tracking-open: one binary registered as the viewer-tracking provider open-tracking and the hands input provider open-tracking-hands. Opt-in (setup-displayxr --with open-tracking): it opens a camera, so it must never ride a default install. Windows and Linux: offered from the signed catalog (item open-tracking), never embedded. macOS: productbuild cannot download, so build-bundle.sh embeds the released .pkg as an UNTICKED choice once the key exists (extract_tracking_open; ticked only where the provider is already on disk, greyed out where no runtime new enough for its preinstall is installed yet). It stays in this table because the Windows bundle does not chain it.'
     ultraleap = 'NOT RELEASED YET (same as the entry above: listed ahead of the key). Ultraleap hands input provider, DisplayXR/displayxr-ultraleap, moved out of the runtime trunk. Opt-in (setup-displayxr --with ultraleap): it needs the Ultraleap tracking software and a camera, and a build installs only on the one runtime release it was built at (runtime ADR-063), so a bundle that pins a newer runtime could not install it anyway. Offered from the signed catalog, with its exact runtime range, never embedded by default.'
@@ -104,6 +103,8 @@ $IntentionallyUnbundled = @{
 $CatalogOnWindows = @{
     avatar_demo    = 'avatar'
     earthview_demo = 'earthview'
+    # DXR Marble: Windows installer since v0.2.0. Unticked (David, 2026-12-16).
+    marble_demo    = 'marble'
     # David, 2026-12-04: the model builder is a download-on-tick row too
     # (ticked by default since 2026-12-09, quiet skip when offline). It is a
     # research item (catalog research: true): dxr-get never installs it unless
@@ -127,6 +128,7 @@ $CatalogOnWindows = @{
 # Every other $CatalogOnWindows pin is still embedded on macOS and checked there.
 $NotOnMacOS = @{
     play = 'DXR Play is a Windows app: there is no macOS build.'
+    marble_demo = 'DXR Marble has a Windows installer and an Android APK, no macOS build.'
     browser = 'Not chained by the macOS bundle (yet): the browser ships macOS as a .dmg (DisplayXR-Browser-X.Y.Z-mac-arm64.dmg), not a .pkg, so productbuild has no component package to embed, and a productbuild bundle cannot download. Users install it from the browser release. Windows-only in the bundle as of David, 2026-12-09.'
     model_builder = 'Windows and Linux only: the model builder (displayxr-conversion-open, model-builder-vX.Y.Z) ships DisplayXRModelBuilderSetup-*.exe and a Linux .deb/tarball, no macOS .pkg. The Linux tarball does not carry it either (unticked there means not in the tarball).'
 }

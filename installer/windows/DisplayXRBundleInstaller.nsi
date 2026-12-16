@@ -28,11 +28,11 @@
 ;   GAUSS_EXE        filename of staged gaussian splat demo installer
 ;   MODELVIEWER_EXE  filename of staged 3D model viewer demo installer
 ;   MEDIAPLAYER_EXE  filename of staged stereo media player demo installer
-;   (DXR Avatar, DXR EarthView, DXR Model Builder and DXR Browser are NOT
+;   (DXR Avatar, DXR EarthView, DXR Marble, DXR Model Builder and DXR Browser are NOT
 ;   staged: they are downloaded through the runtime's dxr-get when ticked -
-;   CatalogInstall. Avatar and EarthView are unticked by default; the Model
+;   CatalogInstall. Avatar, EarthView and Marble are unticked by default; the Model
 ;   Builder and the Browser are ticked by default and skipped quietly when the
-;   PC is offline. Only their pinned versions, AVATAR_VER / EARTHVIEW_VER /
+;   PC is offline. Only their pinned versions, AVATAR_VER / EARTHVIEW_VER / MARBLE_VER /
 ;   MODELBUILDER_VER / BROWSER_VER, are passed.)
 ;   PLAY_VER         OPTIONAL: pinned version of DXR Play, downloaded when ticked
 ;                    like Avatar. Passed only when versions.json has a `play` pin
@@ -72,6 +72,9 @@
 !endif
 !ifdef EARTHVIEW_EXE
     !error "EARTHVIEW_EXE is defined: DXR EarthView is downloaded from the catalog when ticked, never embedded"
+!endif
+!ifdef MARBLE_EXE
+    !error "MARBLE_EXE is defined: DXR Marble is downloaded from the catalog when ticked, never embedded"
 !endif
 !ifdef PLAY_EXE
     !error "PLAY_EXE is defined: DXR Play is downloaded from the catalog when ticked, never embedded"
@@ -113,6 +116,9 @@
 !endif
 !ifndef EARTHVIEW_VER
     !error "EARTHVIEW_VER not defined"
+!endif
+!ifndef MARBLE_VER
+    !error "MARBLE_VER not defined"
 !endif
 !ifndef MODELBUILDER_VER
     !error "MODELBUILDER_VER not defined"
@@ -274,6 +280,7 @@ Var G_ModelViewerInstalled
 Var G_MediaPlayerInstalled
 Var G_AvatarInstalled
 Var G_EarthViewInstalled
+Var G_MarbleInstalled
 !ifdef PLAY_VER
 Var G_PlayInstalled
 !endif
@@ -315,6 +322,7 @@ Var G_ModelViewerVer
 Var G_MediaPlayerVer
 Var G_AvatarVer
 Var G_EarthViewVer
+Var G_MarbleVer
 !ifdef PLAY_VER
 Var G_PlayVer
 !endif
@@ -871,6 +879,7 @@ Function InstFilesShowLogo
     !insertmacro LogoFile "media-player"
     !insertmacro LogoFile "avatar"
     !insertmacro LogoFile "earthview"
+    !insertmacro LogoFile "marble"
 !ifdef PLAY_VER
     !insertmacro LogoFile "dxr-play"
 !endif
@@ -2899,6 +2908,12 @@ SectionGroup /e "Demos & samples" SecGrpDemos
             $G_EarthViewInstalled $G_EarthViewVer "${EARTHVIEW_VER}"
     SectionEnd
 
+    ; DXR Marble: same rules as Avatar and EarthView (David, 2026-12-16).
+    Section /o "DXR Marble" SecMarble
+        !insertmacro CatalogDemoSection ${SecMarble} "DXR Marble" "marble" "DisplayXRMarble" "Software\DisplayXR\Demos\Marble" \
+            $G_MarbleInstalled $G_MarbleVer "${MARBLE_VER}"
+    SectionEnd
+
 !ifdef PLAY_VER
     ; DXR Play: shows the games on this PC in 3D. Same rules as Avatar and
     ; EarthView (UNTICKED on a fresh install, downloaded when ticked, pre-ticked
@@ -3186,6 +3201,7 @@ Function StartInstallLog
     !insertmacro LogBefore "DXR Media Player" $G_MediaPlayerInstalled $G_MediaPlayerVer ${SecMediaPlayer} "${MEDIAPLAYER_VER}"
     !insertmacro LogBefore "DXR Avatar" $G_AvatarInstalled $G_AvatarVer ${SecAvatar} "${AVATAR_VER} (downloaded when ticked)"
     !insertmacro LogBefore "DXR EarthView" $G_EarthViewInstalled $G_EarthViewVer ${SecEarthView} "${EARTHVIEW_VER} (downloaded when ticked)"
+    !insertmacro LogBefore "DXR Marble" $G_MarbleInstalled $G_MarbleVer ${SecMarble} "${MARBLE_VER} (downloaded when ticked)"
 !ifdef PLAY_VER
     !define CATALOG_ROW_KEEP
     !insertmacro LogBefore "DXR Play" $G_PlayInstalled $G_PlayVer ${SecPlay} "${PLAY_VER} (downloaded when ticked)"
@@ -3460,6 +3476,7 @@ Function .onInit
     StrCpy $G_MediaPlayerInstalled 0
     StrCpy $G_AvatarInstalled  0
     StrCpy $G_EarthViewInstalled 0
+    StrCpy $G_MarbleInstalled  0
 !ifdef PLAY_VER
     StrCpy $G_PlayInstalled    0
     StrCpy $G_PlayVer          ""
@@ -3480,6 +3497,7 @@ Function .onInit
     StrCpy $G_MediaPlayerVer   ""
     StrCpy $G_AvatarVer        ""
     StrCpy $G_EarthViewVer     ""
+    StrCpy $G_MarbleVer        ""
     StrCpy $G_ModelBuilderVer  ""
     StrCpy $G_BrowserVer       ""
     StrCpy $G_CatOffline       0
@@ -3512,6 +3530,7 @@ Function .onInit
     !insertmacro ProbeAdd "DisplayXRMediaPlayer"
     !insertmacro ProbeAdd "DisplayXRAvatar"
     !insertmacro ProbeAdd "DisplayXREarthView"
+    !insertmacro ProbeAdd "DisplayXRMarble"
     !insertmacro ProbeAdd "DisplayXRLeiaSR"
     !insertmacro ProbeAdd "DisplayXROpenConversion"
     !insertmacro ProbeAdd "DisplayXRModelBuilder"
@@ -3566,6 +3585,13 @@ Function .onInit
     !insertmacro DetectComponent "DisplayXREarthView" $G_EarthViewInstalled $G_EarthViewVer "DXR EarthView" 1
     ${If} $0 != ""
         !insertmacro SelectSection ${SecEarthView}
+    ${EndIf}
+
+    ; DXR Marble - UNCHECKED by default (Section /o; downloaded when ticked).
+    ; Pre-checked when already installed, so it keeps being updated.
+    !insertmacro DetectComponent "DisplayXRMarble" $G_MarbleInstalled $G_MarbleVer "DXR Marble" 1
+    ${If} $0 != ""
+        !insertmacro SelectSection ${SecMarble}
     ${EndIf}
 
 !ifdef PLAY_VER
@@ -3708,6 +3734,7 @@ LangString DESC_SecMediaPlayer ${LANG_ENGLISH} "Stereo 3D photo/video media play
 LangString DESC_SecAvatar    ${LANG_ENGLISH} "See-through 3D avatar over the live screen. Downloaded during setup."
 LangString DESC_SecBrowser   ${LANG_ENGLISH} "Web browser that shows 3D inside web pages. Downloaded during setup (about 220 MB)."
 LangString DESC_SecEarthView ${LANG_ENGLISH} "3D cities from Google. Needs a Google Map Tiles API key. Downloaded during setup."
+LangString DESC_SecMarble    ${LANG_ENGLISH} "Marble maze: tilt the board with the mouse or a gamepad. Downloaded during setup."
 !ifdef PLAY_VER
 LangString DESC_SecPlay      ${LANG_ENGLISH} "Shows PC games from your Steam library in 3D. Few tested so far. Downloaded during setup."
 !endif
@@ -3727,6 +3754,7 @@ LangString DESC_SecPlay      ${LANG_ENGLISH} "Shows PC games from your Steam lib
     !insertmacro MUI_DESCRIPTION_TEXT ${SecMediaPlayer} $(DESC_SecMediaPlayer)
     !insertmacro MUI_DESCRIPTION_TEXT ${SecAvatar} $(DESC_SecAvatar)
     !insertmacro MUI_DESCRIPTION_TEXT ${SecEarthView} $(DESC_SecEarthView)
+    !insertmacro MUI_DESCRIPTION_TEXT ${SecMarble} $(DESC_SecMarble)
 !ifdef PLAY_VER
     !insertmacro MUI_DESCRIPTION_TEXT ${SecPlay} $(DESC_SecPlay)
 !endif
@@ -3749,7 +3777,7 @@ LangString DESC_SecPlay      ${LANG_ENGLISH} "Shows PC games from your Steam lib
 ; bundle must not rely on it to remove a plug-in.
 ;
 ; Walk each child's UninstallString in reverse install order
-; (Browser → EarthView → Avatar → MediaPlayer → ModelViewer → Gauss → Model Builder → Open Conversion → MCP → Leia conversion → Leia SR → Shell → Runtime). Runtime last so its
+; (Browser → Marble → EarthView → Avatar → MediaPlayer → ModelViewer → Gauss → Model Builder → Open Conversion → MCP → Leia conversion → Leia SR → Shell → Runtime). Runtime last so its
 ; DeleteRegKey /ifempty Software\DisplayXR cleanup catches any orphan
 ; subkeys (per PR DisplayXR/displayxr-runtime#291 fix #4). The chain
 ; gracefully skips any child whose ARP key is absent — covers
@@ -3764,6 +3792,15 @@ Section "Uninstall"
     ReadRegStr $ChildUninstall HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\DisplayXR Browser" "UninstallString"
     ${If} $ChildUninstall != ""
         DetailPrint "Uninstalling DXR Browser..."
+        !insertmacro ExecChild '$ChildUninstall /S'
+        DetailPrint "  exit code: $0"
+    ${EndIf}
+
+    ; -- DXR Marble --
+    ClearErrors
+    ReadRegStr $ChildUninstall HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\DisplayXRMarble" "UninstallString"
+    ${If} $ChildUninstall != ""
+        DetailPrint "Uninstalling DXR Marble..."
         !insertmacro ExecChild '$ChildUninstall /S'
         DetailPrint "  exit code: $0"
     ${EndIf}
