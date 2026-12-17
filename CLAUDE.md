@@ -171,6 +171,10 @@ app makes them opt-in boxes. `check_bundle_coverage.ps1` (`$CatalogOnWindows`) h
 wiring. The sections, their detection and the uninstaller entries stay, so existing installs keep
 updating and are still removed.
 
+**DXR Marble (`SecMarble`, catalog id `marble`, pin `marble_demo`) follows the same rules (David, 2026-12-16):
+Windows only, unticked, removed by the bundle's uninstaller.** It has no macOS or Linux build: `$NotOnMacOS`
+in `check_bundle_coverage.ps1` says so, and `build-bundle-linux.sh` skips a component with no `.deb` name.
+
 **DXR Play (`SecPlay`, catalog id `dxr-play`, pin `play`) follows the same rules: Windows only, unticked.**
 Two differences. Its pin is OPTIONAL: until the first release adds `play` to `versions.json`, `PLAY_VER`
 is not passed and the row compiles out. And the bundle never runs its uninstaller: `CATALOG_ROW_KEEP`

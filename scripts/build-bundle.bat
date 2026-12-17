@@ -114,9 +114,9 @@ set "COMPONENT_EXE_modelviewer_demo=DisplayXRModelViewerSetup-*.exe"
 set "COMPONENT_REPO_mediaplayer_demo=DisplayXR/displayxr-demo-mediaplayer"
 set "COMPONENT_EXE_mediaplayer_demo=DisplayXRMediaPlayerSetup-*.exe"
 
-:: avatar_demo and earthview_demo are NOT downloaded or embedded: the bundle
+:: avatar_demo, earthview_demo and marble_demo are NOT downloaded or embedded: the bundle
 :: offers them unticked and fetches them through the runtime's dxr-get when
-:: ticked (CatalogInstall in the .nsi; catalog items `avatar`, `earthview`).
+:: ticked (CatalogInstall in the .nsi; catalog items `avatar`, `earthview`, `marble`).
 :: Only their pins are read below, for the "already installed - update?" gate.
 :: model_builder (DXR Model Builder, a research item: catalog id
 :: `open-conversion-model-builder`) is wired the same way: unticked, fetched by
@@ -145,6 +145,7 @@ call :read_pin modelviewer_demo MODELVIEWER_TAG
 call :read_pin mediaplayer_demo MEDIAPLAYER_TAG
 call :read_pin avatar_demo AVATAR_TAG
 call :read_pin earthview_demo EARTHVIEW_TAG
+call :read_pin marble_demo MARBLE_TAG
 call :read_pin model_builder MODELBUILDER_TAG
 call :read_pin browser     BROWSER_TAG
 call :read_pin play        PLAY_TAG
@@ -159,6 +160,7 @@ if "%MODELVIEWER_TAG%"=="" ( echo ERROR: versions.json missing 'modelviewer_demo
 if "%MEDIAPLAYER_TAG%"=="" ( echo ERROR: versions.json missing 'mediaplayer_demo' pin & exit /b 1 )
 if "%AVATAR_TAG%"=="" ( echo ERROR: versions.json missing 'avatar_demo' pin & exit /b 1 )
 if "%EARTHVIEW_TAG%"=="" ( echo ERROR: versions.json missing 'earthview_demo' pin & exit /b 1 )
+if "%MARBLE_TAG%"=="" ( echo ERROR: versions.json missing 'marble_demo' pin & exit /b 1 )
 if "%MODELBUILDER_TAG%"=="" ( echo ERROR: versions.json missing 'model_builder' pin & exit /b 1 )
 if "%BROWSER_TAG%"=="" ( echo ERROR: versions.json missing 'browser' pin & exit /b 1 )
 
@@ -195,6 +197,7 @@ set "MODELVIEWER_VER=%MODELVIEWER_TAG%"
 set "MEDIAPLAYER_VER=%MEDIAPLAYER_TAG%"
 set "AVATAR_VER=%AVATAR_TAG%"
 set "EARTHVIEW_VER=%EARTHVIEW_TAG%"
+set "MARBLE_VER=%MARBLE_TAG%"
 set "PLAY_VER=%PLAY_TAG%"
 :: model_builder tags carry their own prefix (model-builder-v1.2.0 -> 1.2.0).
 set "MODELBUILDER_VER=%MODELBUILDER_TAG:model-builder-=%"
@@ -211,6 +214,7 @@ if /i "%MODELVIEWER_VER:~0,1%"=="v" set "MODELVIEWER_VER=%MODELVIEWER_VER:~1%"
 if /i "%MEDIAPLAYER_VER:~0,1%"=="v" set "MEDIAPLAYER_VER=%MEDIAPLAYER_VER:~1%"
 if /i "%AVATAR_VER:~0,1%"=="v" set "AVATAR_VER=%AVATAR_VER:~1%"
 if /i "%EARTHVIEW_VER:~0,1%"=="v" set "EARTHVIEW_VER=%EARTHVIEW_VER:~1%"
+if /i "%MARBLE_VER:~0,1%"=="v" set "MARBLE_VER=%MARBLE_VER:~1%"
 if /i "%MODELBUILDER_VER:~0,1%"=="v" set "MODELBUILDER_VER=%MODELBUILDER_VER:~1%"
 if /i "%BROWSER_VER:~0,1%"=="v" set "BROWSER_VER=%BROWSER_VER:~1%"
 :: The play pin is optional. cmd cannot even PARSE a %VAR:~0,1% of an empty
@@ -233,6 +237,7 @@ echo     modelviewer: %MODELVIEWER_TAG%
 echo     mediaplayer: %MEDIAPLAYER_TAG%
 echo     avatar:      %AVATAR_TAG%
 echo     earthview:   %EARTHVIEW_TAG%
+echo     marble:      %MARBLE_TAG%
 echo     model_builder: %MODELBUILDER_TAG% ^(optional, downloaded when ticked^)
 echo     browser:     %BROWSER_TAG% ^(optional, downloaded when ticked^)
 if not "%PLAY_TAG%"=="" echo     play:        %PLAY_TAG% ^(optional, downloaded when ticked^)
@@ -329,6 +334,7 @@ makensis ^
     "/DMEDIAPLAYER_VER=%MEDIAPLAYER_VER%" ^
     "/DAVATAR_VER=%AVATAR_VER%" ^
     "/DEARTHVIEW_VER=%EARTHVIEW_VER%" ^
+    "/DMARBLE_VER=%MARBLE_VER%" ^
     "/DMODELBUILDER_VER=%MODELBUILDER_VER%" ^
     "/DBROWSER_VER=%BROWSER_VER%" ^
     %PLAY_DEFS% ^
