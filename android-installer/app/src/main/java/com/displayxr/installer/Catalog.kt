@@ -70,6 +70,12 @@ object Catalog {
      */
     const val PINS_RELEASE_API = "https://api.github.com/repos/$PINS_REPO/releases/latest"
 
+    /**
+     * The same release on the website: it redirects to `…/releases/tag/<tag>`. Read first,
+     * because the website does not count against the API's 60 requests an hour.
+     */
+    const val PINS_RELEASE_PAGE = "https://github.com/$PINS_REPO/releases/latest"
+
     private val BUNDLE_TAG = Regex("^v[0-9]+\\.[0-9]+\\.[0-9]+$")
 
     /** versions.json at a published bundle tag; refuses anything that is not `vX.Y.Z`. */

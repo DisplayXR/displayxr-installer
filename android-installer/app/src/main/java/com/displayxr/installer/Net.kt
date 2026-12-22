@@ -40,8 +40,8 @@ sealed class InstallerFailure(message: String) : IOException(message) {
         InstallerFailure("$repo has no release tagged $tag. versions.json points at something that is not published.")
 
     class RateLimited(resetInSeconds: Long) : InstallerFailure(
-        "GitHub is rate-limiting this tablet (60 API requests/hour for anonymous callers). " +
-            "Retry in about ${maxOf(1L, resetInSeconds / 60)} min."
+        "GitHub, where the DisplayXR files are kept, limits how often it can be asked. " +
+            "Nothing is wrong with this tablet. Try again in about ${maxOf(1L, resetInSeconds / 60)} min."
     )
 
     /** The stream ended before the file was whole. */
@@ -96,6 +96,21 @@ object Net {
             return c.inputStream.bufferedReader().use { it.readText() }
         } catch (e: SocketTimeoutException) {
             throw InstallerFailure.Timeout(url)
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    /**
+     * Where [url] redirects to, without following it, or null when it does not redirect.
+     * Any failure is an [IOException].
+     */
+    fun redirectTarget(url: String): String? {
+        val c = open(url, null)
+        try {
+            c.requestMethod = "HEAD"
+            c.instanceFollowRedirects = false
+            return if (c.responseCode in 300..399) c.getHeaderField("Location") else null
         } finally {
             c.disconnect()
         }
