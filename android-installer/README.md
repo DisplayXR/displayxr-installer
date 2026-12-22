@@ -328,7 +328,7 @@ or, for the one failure that stops everything, a card at the top with a Retry:
 | `versions.json` unreadable | The whole screen shows why. Nothing is installable without the pin matrix. |
 | A pin with no Android asset | That row says so and names the tag. Nothing older is substituted. |
 | A pin naming a release that does not exist | That row says so and names the repo. |
-| GitHub API rate limit (60/h, anonymous) | That row says so and gives the minutes until reset. |
+| GitHub API rate limit (60/h, anonymous) | Rare since 0.7.1: the latest bundle is read from the website, and each release's file is remembered for 6 hours. If it still happens, a remembered file is used, or that row says so and gives the minutes until reset. |
 | Download dies mid-way | Resumed automatically with `Range:` from the bytes already on disk (6 attempts, backoff 2→30 s), with `Accept-Encoding: identity` and the release API's size as the length to hold the file to. Only after the last attempt: "Download of X ended after N of M bytes", the partial file deleted, and a **Retry download + install** button on the row. (NP02J: the browser once stopped at 1,686,822 of "-1" bytes — gzip had hidden the length — and the only way back was relaunching the app.) |
 | Android's "App installed — DONE / OPEN" screen stays on top (built-in-app updates) | The installer re-launches itself on top after every package and does not open the next session until it is really in front; if Android refuses that, the row says "tap DONE (not OPEN) to continue". Raising the next confirmation under that screen is how a confirmation goes missing. |
 | Any failed row, after a run | A per-row **Retry** runs just that component again. |

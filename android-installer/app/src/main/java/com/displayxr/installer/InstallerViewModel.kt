@@ -29,6 +29,13 @@ class InstallerViewModel(app: Application) : AndroidViewModel(app) {
     private val targetDevice: Boolean =
         DisplayServices.isTargetDevice(ApkInstaller.deviceServiceIsSystem(app))
 
+    private val assetCache = app.getSharedPreferences("release_assets", Application.MODE_PRIVATE).let { p ->
+        AssetCache(
+            read = { p.getString(it, null) },
+            write = { k, v -> p.edit().apply { if (v == null) remove(k) else putString(k, v) }.apply() },
+        )
+    }
+
     /** versions.json `cnsdk_services`, once read. */
     @Volatile
     private var servicesPin: String? = null
@@ -144,7 +151,7 @@ class InstallerViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 setRow(c) { it.copy(pin = pin, installed = installed, status = RowStatus.RESOLVING) }
                 try {
-                    val asset = GitHubReleases.resolve(c, pin)
+                    val asset = assetCache.resolve(c, pin) { GitHubReleases.resolve(c, pin) }
                     setRow(c) {
                         it.copy(asset = asset, status = plannedStatus(installed, pin), detail = detailFor(c, installed))
                     }
@@ -533,6 +540,8 @@ class InstallerViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 } catch (e: IOException) {
                     apk.delete()
+                    // The remembered file may have been replaced: look it up again next time.
+                    if (svc == null) row.pin?.let { tag -> assetCache.forget(c, tag) }
                     setRow(c) {
                         it.copy(
                             status = RowStatus.FAILED,

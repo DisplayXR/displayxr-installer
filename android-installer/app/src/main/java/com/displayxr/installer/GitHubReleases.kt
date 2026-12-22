@@ -2,6 +2,7 @@ package com.displayxr.installer
 
 import org.json.JSONException
 import org.json.JSONObject
+import java.io.IOException
 
 data class Asset(val name: String, val url: String, val size: Long)
 
@@ -55,13 +56,31 @@ object GitHubReleases {
      * pre-release, so the `android-bundle-latest` pre-release is never picked.
      */
     fun readPins(): Pins {
-        val tag = latestBundleTag(
+        val fromPage = try {
+            bundleTagOfRedirect(Net.redirectTarget(Catalog.PINS_RELEASE_PAGE))
+        } catch (e: IOException) {
+            null // the API below reports what is wrong, in words
+        }
+        val tag = fromPage ?: latestBundleTag(
             Net.getText(Catalog.PINS_RELEASE_API, accept = "application/vnd.github+json"))
         return Pins(tag, parsePins(Net.getText(Catalog.pinsUrlForTag(tag))))
     }
 
     /** The pin matrix and the published bundle release it was read from. */
     data class Pins(val bundleTag: String, val pins: Map<String, String>)
+
+    /** The bundle tag in the address `releases/latest` redirects to, or null if there is none. */
+    fun bundleTagOfRedirect(location: String?): String? {
+        val prefix = "https://github.com/${Catalog.PINS_REPO}/releases/tag/"
+        if (location == null || !location.startsWith(prefix)) return null
+        val tag = location.removePrefix(prefix)
+        return try {
+            Catalog.pinsUrlForTag(tag)
+            tag
+        } catch (e: IllegalArgumentException) {
+            null
+        }
+    }
 
     /** The `tag_name` of a `releases/latest` response, if it is a bundle tag (`vX.Y.Z`). */
     fun latestBundleTag(releaseJson: String): String {
