@@ -47,6 +47,32 @@ jobs:
           fi
           echo "versions.json matches displayxr-runtime/main — proceeding with bundle build."
 
+      # The Android installer app downloads the pinned display services from
+      # updates.displayxr.org. v2.9.64 and v2.9.65 went out while the host answered
+      # 404 for their pin (v0.10.126), so new tablets stayed on factory services.
+      - name: The pinned display services are served
+        run: |
+          set -euo pipefail
+          TAG=$(jq -r '.cnsdk_services // ""' versions.json)
+          [ -n "$TAG" ] || { echo "::error::versions.json has no cnsdk_services pin"; exit 1; }
+          BASE="https://updates.displayxr.org/services/cnsdk/$TAG"
+          FIX="Run: gh workflow run publish-cnsdk-services.yml -f tag=$TAG, wait for it to pass, then publish the bundle again."
+          if ! curl -fsS --retry 3 --max-time 30 "$BASE/manifest.json" -o /tmp/services.json; then
+            echo "::error::$BASE/manifest.json is not served. $FIX"; exit 1
+          fi
+          GOT=$(jq -r '.cnsdk_tag // ""' /tmp/services.json)
+          if [ "$GOT" != "$TAG" ]; then
+            echo "::error::$BASE/manifest.json is for '$GOT', not $TAG. $FIX"; exit 1
+          fi
+          # `jq -e` fails on an empty list, so a manifest without services cannot pass.
+          jq -e '.services | length > 0' /tmp/services.json >/dev/null \
+            || { echo "::error::$BASE/manifest.json lists no services. $FIX"; exit 1; }
+          while IFS= read -r f; do
+            curl -fsSI --retry 3 --max-time 30 "$BASE/$f" >/dev/null \
+              || { echo "::error::$BASE/$f is not served. $FIX"; exit 1; }
+          done < <(jq -r '.services[].file' /tmp/services.json)
+          echo "Display services $TAG are served."
+
   # The macOS bundle .pkg is Developer ID signed, notarized and stapled HERE, on
   # the hosted runner, with the org's Apple secrets (#280) — unlike the Windows
   # .exe, whose EV cert lives on the signing provider's runner. Same posture as
