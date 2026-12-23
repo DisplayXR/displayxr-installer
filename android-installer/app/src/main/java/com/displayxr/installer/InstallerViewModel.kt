@@ -50,9 +50,9 @@ class InstallerViewModel(app: Application) : AndroidViewModel(app) {
             targetDevice = targetDevice,
             // Both survive a relaunch — see Prefs and RebootTracker for what went wrong
             // on the NP02J when they did not. An opt-in box the owner never touched
-            // follows "is it installed" (Catalog.optInDefault).
+            // starts from Catalog.optInDefault: the browser ticked, the others if installed.
             optedIn = Catalog.OPT_IN.filter {
-                Catalog.optInDefault(Prefs.optIn(app, it.id), ApkInstaller.installed(app, it))
+                Catalog.optInDefault(it, Prefs.optIn(app, it.id), ApkInstaller.installed(app, it))
             }.map { it.id }.toSet(),
             rebootRequired = RebootTracker.isPending(app),
         )
@@ -315,6 +315,10 @@ class InstallerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun notIncludedDetail(runtimeRow: RowState): String =
+        "Not included: it needs runtime ${runtimeRow.pin?.let(Versions::strip) ?: "(not pinned)"}, and this " +
+            "tablet has ${Versions.strip(runtimeRow.installed.label())}."
+
     private fun applyBrowserGate() {
         val browser = Catalog.COMPONENTS.first { it.id == "browser" }
         val snapshot = _state.value
@@ -334,6 +338,10 @@ class InstallerViewModel(app: Application) : AndroidViewModel(app) {
         // The runtime leg of THIS run will make the pair whole, so the gate is deferred
         // rather than shown as a refusal the owner cannot act on.
         val runtimePlanned = runtimeRow.status in PLANNED_STATUSES
+        if (offerInsteadOfRefuse(row.installed, Prefs.optIn(ctx, browser.id), runtimeRow.status)) {
+            setRow(browser) { it.copy(status = RowStatus.SKIPPED, detail = notIncludedDetail(runtimeRow)) }
+            return
+        }
         setRow(browser) {
             val status = browserGateStatus(it.installed, it.pin ?: "", refusal, runtimePlanned)
             it.copy(
@@ -479,6 +487,11 @@ class InstallerViewModel(app: Application) : AndroidViewModel(app) {
                     val runtimePin = _state.value.rows.first { it.component.id == "runtime" }.pin
                     val refusal = browserRefusal(runtimePin)
                     val b = _state.value.rows.first { it.component.id == c.id }
+                    val runtimeRow = _state.value.rows.first { it.component.id == "runtime" }
+                    if (offerInsteadOfRefuse(b.installed, Prefs.optIn(ctx, c.id), runtimeRow.status)) {
+                        setRow(c) { it.copy(status = RowStatus.SKIPPED, detail = notIncludedDetail(runtimeRow)) }
+                        continue
+                    }
                     val status = browserGateStatus(b.installed, b.pin ?: "", refusal, runtimePlanned = false)
                     if (status == RowStatus.BLOCKED) {
                         setRow(c) { it.copy(status = RowStatus.BLOCKED, detail = refusal.orEmpty()) }

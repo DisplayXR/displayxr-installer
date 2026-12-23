@@ -29,14 +29,20 @@ data class Component(
      */
     val packageName: String,
     /**
-     * Opt-in components are not installed unless their box is ticked. The box
-     * starts ticked when the component is already on the tablet (so an install
-     * keeps being updated) and otherwise unticked; once the owner touches it,
-     * that choice is remembered ([Prefs]). Same set as the opt-in flags of
-     * `install-android-bundle.sh` (`--with-browser`, `--with-avatar`,
-     * `--with-earthview`).
+     * Components with a box ("Include in Update all") are not installed unless it
+     * is ticked. The box starts ticked when the component is already on the tablet
+     * (so an install keeps being updated) or is [onByDefault], and otherwise
+     * unticked; once the owner touches it, that choice is remembered ([Prefs]).
+     * Same set as the opt-in flags of `install-android-bundle.sh`
+     * (`--with-browser`, `--with-avatar`, `--with-earthview`).
      */
     val optIn: Boolean = false,
+    /**
+     * The box of an [optIn] component starts ticked even when it is not installed.
+     * The browser only (David, 2026-12-22): people installed DisplayXR to see 3D web
+     * pages and then did not find it. It keeps its box because it is a large download.
+     */
+    val onByDefault: Boolean = false,
     /**
      * Manifest `<meta-data>` key carrying this component's DisplayXR version,
      * for packages whose `versionName` is something else. Null means
@@ -201,6 +207,7 @@ object Catalog {
             pinField = "browser",
             packageName = "org.chromium.chrome",
             optIn = true,
+            onByDefault = true,
             // `org.chromium.chrome`'s versionName is the CHROMIUM version
             // (154.0.8037.17), not the DisplayXR release, and several DisplayXR
             // releases share one Chromium base — so there is no comparison to
@@ -219,13 +226,12 @@ object Catalog {
     val OPT_IN: List<Component> = COMPONENTS.filter { it.optIn }
 
     /**
-     * Whether an opt-in box is ticked: the owner's remembered choice when there is
-     * one, else "is it already installed" - an installed component keeps being
-     * updated until the owner unticks it, and a new one is not installed unless
-     * they tick it.
+     * Whether [c]'s box is ticked: the owner's remembered choice when there is one,
+     * else ticked when it is on by default or already installed. An installed
+     * component keeps being updated until the owner unticks it.
      */
-    fun optInDefault(remembered: Boolean?, installed: Installed): Boolean =
-        remembered ?: (installed !is Installed.Absent)
+    fun optInDefault(c: Component, remembered: Boolean?, installed: Installed): Boolean =
+        remembered ?: (c.onByDefault || installed !is Installed.Absent)
 
     /** Row id prefix of a display service, so it can never collide with a download. */
     const val SERVICE_ID_PREFIX = "service:"

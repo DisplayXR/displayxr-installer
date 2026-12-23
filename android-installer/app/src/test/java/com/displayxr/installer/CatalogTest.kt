@@ -116,12 +116,22 @@ class CatalogTest {
 
     @Test
     fun `an opt-in box follows the remembered choice, else whether it is installed`() {
+        val avatar = Catalog.COMPONENTS.first { it.id == "avatar" }
         // Never touched: ticked only when already on the tablet, so an install keeps updating.
-        assertFalse(Catalog.optInDefault(null, Installed.Absent))
-        assertTrue(Catalog.optInDefault(null, Installed.Exact("0.14.7")))
+        assertFalse(Catalog.optInDefault(avatar, null, Installed.Absent))
+        assertTrue(Catalog.optInDefault(avatar, null, Installed.Exact("0.14.7")))
         // The owner's choice wins either way.
-        assertTrue(Catalog.optInDefault(true, Installed.Absent))
-        assertFalse(Catalog.optInDefault(false, Installed.Exact("0.14.7")))
+        assertTrue(Catalog.optInDefault(avatar, true, Installed.Absent))
+        assertFalse(Catalog.optInDefault(avatar, false, Installed.Exact("0.14.7")))
+    }
+
+    @Test
+    fun `only the browser starts ticked, and an owner's earlier No holds`() {
+        assertEquals(listOf("browser"), Catalog.COMPONENTS.filter { it.onByDefault }.map { it.id })
+        val browser = Catalog.COMPONENTS.first { it.id == "browser" }
+        assertTrue(Catalog.optInDefault(browser, null, Installed.Absent))
+        assertFalse(Catalog.optInDefault(browser, false, Installed.Absent))
+        assertFalse(Catalog.optInDefault(browser, false, Installed.Exact("1.15.1")))
     }
 
     @Test

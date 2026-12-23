@@ -8,14 +8,15 @@ You need only the tablet and Wi-Fi — no computer.
    asks to **allow installs from this source** — allow it for the browser / file manager, go back,
    tap **Install**.
 3. Open **DXR Dashboard** (called *DXR Installer* / *DisplayXR Installer* in older versions). On **Home**, tap **Allow this app to install apps**, switch it on, go back.
-4. Open the **Components** tab. **DXR Browser** (large download, ~330 MB), **DXR Avatar** and
-   **DXR EarthView** are optional: tap **Install** on one, or tick its **Include in Update all**. The
-   box starts ticked when that app is already on the tablet, so it keeps being updated; your choice is
-   remembered.
-5. Tap **Install and update** (or **Update all** once everything is installed). It first updates the tablet's **display services** — they appear as
+4. Open the **Components** tab. **DXR Browser** is included (~360 MB); to leave it out, untick its
+   **Include in Update all**. **DXR Avatar** and **DXR EarthView** are optional: tap **Install** on one,
+   or tick its box. Their boxes start ticked when that app is already on the tablet, so it keeps being
+   updated. Your choice is remembered.
+5. Tap **Install and update** (or **Update all** once everything is installed); the button shows the
+   download size. It first updates the tablet's **display services** — they appear as
    *"an update to this built-in application"*, which is expected — then installs the DisplayXR
    runtime and apps.
-6. Android confirms **each** package: tap **Install** on every prompt (about 9). If Android shows an
+6. Android confirms **each** package: tap **Install** on every prompt (about 10). If Android shows an
    *"App installed — DONE / OPEN"* screen, tap **DONE**.
 7. When the DisplayXR runtime opens at the end and asks to **allow notifications**, tap **Allow**.
 8. **REBOOT the tablet** when the red card says so (hold power → *Restart*). Not optional: without it
@@ -304,14 +305,25 @@ while the app is alive and foreground anyway.
 
 ## The browser gate
 
-The browser is **opt-in** (~326 MB), mirroring the desktop bundle's `--with browser` rule, and it is
-refused unless the runtime **actually installed on the tablet** is the pinned runtime, exactly.
+The browser is included by default (~360 MB; David, 2026-12-22): its box starts ticked, on a tablet
+that never had it too, and an owner who unticked it keeps that choice. This differs from the desktop
+bundle and the adb script, where it stays behind `--with browser` / `--with-browser`. It is refused unless the runtime **actually installed on the tablet** is the pinned runtime, exactly.
 
 Exact, not "close enough": a locally built runtime reports something like `2.20.1-14-gabc1234`, and
 that is precisely the configuration that must not be treated as the pinned runtime — a shared dev
 pad with a dev-build runtime is how this breaks in practice. The refusal names both versions and
 says what happens otherwise: all 3D content in the browser renders black, with no error on screen,
 while the demos keep weaving perfectly, so people reinstall the wrong thing.
+
+One case is an offer instead of a refusal: the runtime is newer than the pin and the owner never asked
+for the browser. The row then says "Not included" with the reason, and Home shows no problem.
+
+## Home: "Ready"
+
+Home says **Ready. Open a 3D app to see 3D** when the runtime answers, no 3D app is visible, the 3D
+display is recognised, everything is installed (apps left unticked do not count; the display services
+and the runtime must be current) and nothing needs attention. In every other case where 3D cannot be
+read it still says *Not known yet*, with the reason below.
 
 ## Failure states
 
@@ -336,7 +348,7 @@ or, for the one failure that stops everything, a card at the top with a Retry:
 | Owner cancels a confirmation | "Cancelled at the Android confirmation dialog. Nothing was changed." |
 | The confirmation never appears | After 20 s: "Android's confirmation dialog has not appeared" + a RETRY button. After 5 min: the session is abandoned, the row says so, and the run continues. |
 | The tablet is locked | The run refuses to start, and the launch-once step waits for an unlock instead of launching into the keyguard. |
-| Relaunching the app | The browser opt-in is remembered, and the red reboot card stays until the tablet has **actually** rebooted (recorded against `Settings.Global.BOOT_COUNT`, boot time as a fallback). On the NP02J both reset on relaunch: "Nothing to install" with the browser missing, and no reboot reminder on an unrebooted tablet. |
+| Relaunching the app | The **Include in Update all** choices are remembered, and the red reboot card stays until the tablet has **actually** rebooted (recorded against `Settings.Global.BOOT_COUNT`, boot time as a fallback). On the NP02J both reset on relaunch: "Nothing to install" with the browser missing, and no reboot reminder on an unrebooted tablet. |
 | The browser's version cannot be read | `installed: unknown (Chromium …)`, offered as an install. Never "newer", and never an uninstall. |
 | The runtime leg fails | The run stops there and says why — an app installed without a runtime only fails later, at startup. |
 

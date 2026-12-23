@@ -57,8 +57,33 @@ object ComponentsModel {
     /** What "Update all" would act on: every row the engine has planned. Also the tab badge. */
     fun updateCount(rows: List<RowState>): Int = rows.count { it.status in PLANNED_STATUSES }
 
+    /** What "Update all" would download, in MB (at least 1), or null when a size is not known. */
+    fun plannedDownloadMb(rows: List<RowState>): Long? {
+        val sizes = rows.filter { it.status in PLANNED_STATUSES }.map { it.component.service?.size ?: it.asset?.size ?: 0L }
+        if (sizes.isEmpty() || sizes.any { it <= 0L }) return null
+        return ((sizes.sum() + 500_000L) / 1_000_000L).coerceAtLeast(1L)
+    }
+
     /** Whether "Update all" also installs something that is not on the tablet yet. */
     fun includesNewInstalls(rows: List<RowState>): Boolean = rows.any { it.status == RowStatus.INSTALL }
+
+    /**
+     * Whether everything that belongs on this tablet is on it. An app the owner left unticked
+     * does not count, and an app with an update waiting is installed; but the display services
+     * and the runtime have to be current, because 3D depends on their versions. False until
+     * the versions have been checked.
+     */
+    fun allInstalled(rows: List<RowState>): Boolean = rows.isNotEmpty() && rows.all { row ->
+        // The status is from the last check; [RowState.installed] is re-read on every resume, so
+        // an app removed since then is seen here.
+        if (row.status != RowStatus.SKIPPED && row.installed is Installed.Absent) false
+        else when (row.status) {
+            RowStatus.UP_TO_DATE, RowStatus.NEWER_INSTALLED, RowStatus.DONE -> true
+            RowStatus.SKIPPED -> !isPlatform(row.component)
+            RowStatus.UPDATE, RowStatus.UPDATE_UNVERIFIABLE -> !isPlatform(row.component)
+            else -> false
+        }
+    }
 
     fun matches(row: RowState, filter: Filter): Boolean = when (filter) {
         Filter.ALL -> true
