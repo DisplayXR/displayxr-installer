@@ -265,6 +265,10 @@ jobs:
           & $mk /VERSION
           Write-Host ""
 
+      - name: Uninstall removes our downloads and nothing else
+        shell: pwsh
+        run: ./installer/windows/tests/purge_downloads_test.ps1
+
       - name: Build Windows bundle (validation only)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
