@@ -63,6 +63,11 @@ build; on Android it is installed by default.
 unticking it, or uninstalling the bundle, leaves an installed copy in place. Remove it from Windows'
 installed apps.
 
+**Uninstalling the Windows bundle** also deletes the component installers it downloaded
+(`C:\ProgramData\DisplayXR\Downloads`, about 1 GB). It keeps the record of accepted licenses
+(`C:\ProgramData\DisplayXR\Catalog` and `HKLM\SOFTWARE\DisplayXR\Catalog`), so a later install does not
+ask for them again.
+
 **DXR Model Builder (research preview)** is a third Windows row of the same kind, in the
 *Conversion providers* group: ticked by default (skipped when current; skipped without an error when
 the PC is offline), downloaded with

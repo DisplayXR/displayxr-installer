@@ -205,6 +205,7 @@ ShowUninstDetails show
 !include "Sections.nsh"
 !include "WordFunc.nsh"
 !include "nsDialogs.nsh"
+!include "PurgeDownloads.nsh"
 !insertmacro VersionCompare
 
 !define MUI_ABORTWARNING
@@ -3967,6 +3968,10 @@ Section "Uninstall"
     Delete "${BUNDLE_LOG_FILE}"
     Delete "${BUNDLE_LOG_PREV_FILE}"
     RMDir /REBOOTOK "${BUNDLE_CACHE_DIR}"
+    ; The component installers dxr-get downloaded (about 1 GB). The record of accepted
+    ; licenses stays, so $APPDATA\DisplayXR usually outlives the uninstall.
+    DetailPrint "Removing downloaded installers..."
+    !insertmacro PurgeDownloads "$APPDATA\DisplayXR"
     RMDir /REBOOTOK "$APPDATA\DisplayXR"
 
     ; Catch any orphan parent key the runtime's own /ifempty cleanup
