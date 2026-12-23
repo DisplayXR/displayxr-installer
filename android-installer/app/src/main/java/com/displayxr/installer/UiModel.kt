@@ -198,6 +198,17 @@ fun browserGateStatus(installed: Installed, pin: String, refusal: String?, runti
     }
 }
 
+/**
+ * Whether the browser row is a plain offer instead of a refusal: the browser is ticked by
+ * default, so on a tablet whose runtime is newer than the pin, an owner who never asked for
+ * the browser would otherwise see "Refused" under Needs attention, with nothing to do about
+ * it. Asking for it (its box, or Install) brings the refusal and its reason.
+ *
+ * @param remembered the owner's own choice for the browser's box, null when never touched.
+ */
+fun offerInsteadOfRefuse(browser: Installed, remembered: Boolean?, runtimeStatus: RowStatus): Boolean =
+    remembered == null && browser is Installed.Absent && runtimeStatus == RowStatus.NEWER_INSTALLED
+
 /** How a run ends: what the summary claims, and whether the runtime is opened once. */
 object RunEnd {
 

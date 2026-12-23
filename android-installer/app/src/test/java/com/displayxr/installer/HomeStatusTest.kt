@@ -252,6 +252,35 @@ class HomeStatusTest {
     }
 
     @Test
+    fun `ready only when all is installed, nothing needs attention and just a 3D app is missing`() {
+        val idle = facts(status("[]"), services = true)
+        val ready = HomeStatus.withReadiness(idle, allInstalled = true, anyAttention = false)
+        assertEquals(Verdict.READY, ready.verdict)
+        assertEquals(StatusHint.NONE, ready.hint)
+        // It claims no 3D.
+        assertEquals(Fact.UNKNOWN, ready.threeDOn)
+        assertEquals(Fact.UNKNOWN, ready.seesYou)
+
+        assertEquals(idle, HomeStatus.withReadiness(idle, allInstalled = false, anyAttention = false))
+        assertEquals(idle, HomeStatus.withReadiness(idle, allInstalled = true, anyAttention = true))
+    }
+
+    @Test
+    fun `ready never replaces another verdict or another reason for not known`() {
+        val others = listOf(
+            facts(status("[]")), // no 3D display recognised
+            facts(status(null), services = true), // runtime too old to report
+            facts(status("[${session("a.b")}]"), services = true),
+            facts(status("[${session("a.b", display3d = false, mode = 0)}]"), services = true),
+            facts(status("[${session("a.b", display3d = null)}]"), services = true),
+            facts(status("[]"), reboot = true, services = true),
+            HomeStatus.facts(StatusProbe.NeverOpened, rebootPending = false, displayServicesPresent = true),
+            HomeStatus.facts(StatusProbe.NotInstalled, rebootPending = false, displayServicesPresent = true),
+        )
+        for (f in others) assertEquals(f, HomeStatus.withReadiness(f, allInstalled = true, anyAttention = false))
+    }
+
+    @Test
     fun `overlay card leaves Needs attention once granted`() {
         assertEquals(false, HomeStatus.overlayNeedsAttention(true))
         assertTrue(HomeStatus.overlayNeedsAttention(false))

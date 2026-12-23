@@ -154,7 +154,6 @@ class MainActivity : AppCompatActivity() {
         ui.servicesText.text = s.servicesWarning.orEmpty()
         ui.servicesRetry.isEnabled = s.phase != Phase.RUNNING && s.phase != Phase.RESOLVING
 
-        renderHome(s)
         renderComponents(s)
 
         // A run can take many minutes on a large download, and this app must stay
@@ -187,8 +186,15 @@ class MainActivity : AppCompatActivity() {
                 // "Update all" runs the engine's one flow over every planned row, in its own
                 // order (display services, runtime, apps). On a tablet that is missing part of
                 // the stack that flow also installs it, and the label says so.
-                else if (ComponentsModel.includesNewInstalls(s.rows)) getString(R.string.btn_install_update_all, planned)
-                else getString(R.string.btn_update_all, planned)
+                // The total size is there because the browser, a large download, is included
+                // unless the owner unticks it, and its row can be scrolled out of sight.
+                else {
+                    val label =
+                        if (ComponentsModel.includesNewInstalls(s.rows)) getString(R.string.btn_install_update_all, planned)
+                        else getString(R.string.btn_update_all, planned)
+                    ComponentsModel.plannedDownloadMb(s.rows)
+                        ?.let { getString(R.string.btn_with_download_size, label, it) } ?: label
+                }
         }
 
         ui.componentsBadge.visibility = if (planned > 0) View.VISIBLE else View.GONE
@@ -203,18 +209,26 @@ class MainActivity : AppCompatActivity() {
         }
 
         renderPermissionCards()
-        ui.attentionNone.visibility = if (anyAttention(s)) View.GONE else View.VISIBLE
+        // After the cards: whether anything needs attention is read from them.
+        val attention = anyAttention(s)
+        ui.attentionNone.visibility = if (attention) View.GONE else View.VISIBLE
+        renderHome(s, attention)
     }
 
     // ----------------------------------------------------------------- Home
 
-    private fun renderHome(s: UiState) {
-        val facts = HomeStatus.facts(s.runtimeStatus, s.rebootRequired, s.targetDevice)
+    private fun renderHome(s: UiState, anyAttention: Boolean) {
+        val facts = HomeStatus.withReadiness(
+            HomeStatus.facts(s.runtimeStatus, s.rebootRequired, s.targetDevice),
+            allInstalled = ComponentsModel.allInstalled(s.rows),
+            anyAttention = anyAttention,
+        )
 
         val (title, color) = when (facts.verdict) {
             Verdict.WORKING -> R.string.verdict_working to R.color.dxr_ok
             Verdict.OFF -> R.string.verdict_off to R.color.dxr_warn
             Verdict.RESTART_NEEDED -> R.string.verdict_restart to R.color.dxr_error
+            Verdict.READY -> R.string.verdict_ready to R.color.dxr_ok
             Verdict.UNKNOWN -> R.string.verdict_unknown to R.color.dxr_muted
         }
         ui.verdictTitle.setText(title)
@@ -230,8 +244,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         renderFact(ui.factRecognised, facts.recognised)
-        renderFact(ui.fact3dOn, facts.threeDOn)
-        renderFact(ui.factSeesYou, facts.seesYou)
+        val ready = facts.verdict == Verdict.READY
+        renderFact(ui.fact3dOn, facts.threeDOn, ready)
+        renderFact(ui.factSeesYou, facts.seesYou, ready)
 
         val hint = when (facts.hint) {
             StatusHint.NONE -> null
@@ -249,11 +264,11 @@ class MainActivity : AppCompatActivity() {
         renderAttentionRows(s)
     }
 
-    private fun renderFact(b: RowFactBinding, f: Fact) {
+    private fun renderFact(b: RowFactBinding, f: Fact, ready: Boolean = false) {
         val (text, color) = when (f) {
             Fact.YES -> R.string.fact_yes to R.color.dxr_ok
             Fact.NO -> R.string.fact_no to R.color.dxr_warn
-            Fact.UNKNOWN -> R.string.fact_unknown to R.color.dxr_muted
+            Fact.UNKNOWN -> (if (ready) R.string.fact_in_a_3d_app else R.string.fact_unknown) to R.color.dxr_muted
             Fact.AFTER_RESTART -> R.string.fact_after_restart to R.color.dxr_warn
         }
         b.value.setText(text)

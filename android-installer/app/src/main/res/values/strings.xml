@@ -10,6 +10,7 @@
     <string name="verdict_working">3D is working</string>
     <string name="verdict_off">3D is off</string>
     <string name="verdict_restart">Restart needed</string>
+    <string name="verdict_ready">Ready. Open a 3D app to see 3D</string>
     <string name="verdict_unknown">Not known yet</string>
     <string name="display_card_title">Built-in display</string>
     <string name="fact_recognised">3D display recognised</string>
@@ -18,6 +19,7 @@
     <string name="fact_yes">Yes</string>
     <string name="fact_no">No</string>
     <string name="fact_unknown">Not known yet</string>
+    <string name="fact_in_a_3d_app">While a 3D app is open</string>
     <string name="fact_after_restart">After restart</string>
     <string name="hint_runtime_not_installed">DisplayXR is not installed on this device yet. Install it from Components.</string>
     <string name="hint_open_runtime_once">Open DisplayXR once, then tap Check my setup.</string>
@@ -39,13 +41,14 @@
     <string name="filter_updates">Updates (%1$d)</string>
     <string name="btn_update_all">Update all (%1$d)</string>
     <string name="btn_install_update_all">Install and update (%1$d)</string>
+    <string name="btn_with_download_size">%1$s · %2$d MB</string>
     <string name="btn_update">Update</string>
     <string name="btn_install_one">Install</string>
     <string name="btn_open">Open</string>
     <string name="leia_plugin_name">Leia display plug-in</string>
     <string name="part_of_runtime">Part of the runtime</string>
     <string name="opt_in_keep">Include in Update all</string>
-    <string name="browser_size_note">Large download (about 330 MB).</string>
+    <string name="browser_size_note">Large download (about 360 MB).</string>
 
     <string name="btn_install">Install / update</string>
     <string name="btn_retry">Retry</string>

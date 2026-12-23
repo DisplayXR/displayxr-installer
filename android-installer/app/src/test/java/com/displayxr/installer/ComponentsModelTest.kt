@@ -48,6 +48,34 @@ class ComponentsModelTest {
     }
 
     @Test
+    fun `all installed - an unticked app and an app update do not count against it`() {
+        val v = Installed.Exact("1.2.0")
+        val old = Installed.Exact("1.1.0")
+        val base = listOf(row(service, RowStatus.UP_TO_DATE, v), row(runtime, RowStatus.DONE, v))
+        assertTrue(ComponentsModel.allInstalled(base + row(avatar, RowStatus.SKIPPED) + row(modelviewer, RowStatus.UPDATE, old)))
+        assertTrue(ComponentsModel.allInstalled(listOf(row(runtime, RowStatus.NEWER_INSTALLED, v))))
+
+        assertFalse(ComponentsModel.allInstalled(base + row(modelviewer, RowStatus.INSTALL)))
+        assertFalse(ComponentsModel.allInstalled(listOf(row(runtime, RowStatus.UPDATE, old))))
+        assertFalse(ComponentsModel.allInstalled(listOf(row(service, RowStatus.UPDATE, old), row(runtime, RowStatus.UP_TO_DATE, v))))
+        for (st in listOf(RowStatus.PENDING, RowStatus.RESOLVING, RowStatus.UNRESOLVED, RowStatus.BLOCKED, RowStatus.FAILED, RowStatus.INSTALLING))
+            assertFalse(st.name, ComponentsModel.allInstalled(base + row(modelviewer, st, v)))
+        // Uninstalled since the last check: the status is stale, the installed version is not.
+        assertFalse(ComponentsModel.allInstalled(base + row(modelviewer, RowStatus.UP_TO_DATE)))
+        assertFalse(ComponentsModel.allInstalled(emptyList()))
+    }
+
+    @Test
+    fun `planned download size counts only planned rows and is withheld when one is unknown`() {
+        fun sized(st: RowStatus, bytes: Long) = row(modelviewer, st).copy(asset = asset.copy(size = bytes))
+        assertEquals(350L, ComponentsModel.plannedDownloadMb(
+            listOf(sized(RowStatus.INSTALL, 330_000_000), sized(RowStatus.UPDATE, 20_000_000), sized(RowStatus.UP_TO_DATE, 90_000_000))))
+        assertEquals(1L, ComponentsModel.plannedDownloadMb(listOf(sized(RowStatus.INSTALL, 10))))
+        assertEquals(null, ComponentsModel.plannedDownloadMb(listOf(sized(RowStatus.INSTALL, 330_000_000), sized(RowStatus.INSTALL, 0))))
+        assertEquals(null, ComponentsModel.plannedDownloadMb(listOf(sized(RowStatus.UP_TO_DATE, 5_000_000))))
+    }
+
+    @Test
     fun `update count and filters`() {
         val rows = listOf(
             row(runtime, RowStatus.UPDATE, Installed.Exact("1.1.0")),

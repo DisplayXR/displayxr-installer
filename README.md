@@ -53,7 +53,7 @@ An already-installed copy shows ticked and is updated (to the catalog's version,
 only when it is older than the bundle's pin; unticking it removes it, as for every component.
 On **macOS** productbuild cannot download, so both stay embedded but start unticked unless already
 installed. The **Linux** tarball leaves them out (`setup-displayxr --with-demos` still installs
-them). The **Android** installer app lists them as opt-in boxes like the browser; the adb tablet
+them). The **Android** installer app lists them as boxes that start unticked; the adb tablet
 bundle still carries them.
 
 **DXR Marble** is a Windows row of the same kind (`dxr-get install marble`). It has no macOS or Linux
@@ -117,7 +117,7 @@ opening the runtime once (without which every OpenXR app dies at instance creati
 `XR_ERROR_RUNTIME_UNAVAILABLE`), and deep-linking to the runtime's "Display over other apps" switch
 (without which see-through apps render on black while 3D keeps working).
 
-The browser is **opt-in**, mirroring the desktop `--with browser` rule, and is refused unless the
+The browser is **included by default** (untick its box to leave it out) and is refused unless the
 runtime actually on the tablet is the pinned one — the mismatched pair renders all 3D content in the
 browser black with no error on screen.
 

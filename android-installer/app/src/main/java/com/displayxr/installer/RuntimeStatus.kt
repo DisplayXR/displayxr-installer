@@ -60,7 +60,14 @@ sealed class StatusProbe {
 
 enum class Fact { YES, NO, UNKNOWN, AFTER_RESTART }
 
-enum class Verdict { WORKING, OFF, RESTART_NEEDED, UNKNOWN }
+enum class Verdict {
+    WORKING,
+    OFF,
+    RESTART_NEEDED,
+    /** Everything is installed and nothing needs attention; only a 3D app is missing. */
+    READY,
+    UNKNOWN,
+}
 
 /** Why a fact is "not known yet", so Home can say what to do about it. */
 enum class StatusHint {
@@ -241,4 +248,16 @@ object HomeStatus {
 
         return HomeFacts(verdict, recognised, threeDOn, seesYou, picked, hint)
     }
+
+    /**
+     * "Not known yet" becomes READY when the only thing missing is a running 3D app: the
+     * runtime answered and reports nothing visible, the 3D display is recognised, everything
+     * is installed ([ComponentsModel.allInstalled]) and nothing needs attention. The owner of
+     * a correctly set up tablet read "Not known yet" as a fault (2026-12-22). Every other
+     * reason for "not known" keeps saying so, and no 3D is claimed: the facts stay unknown.
+     */
+    fun withReadiness(facts: HomeFacts, allInstalled: Boolean, anyAttention: Boolean): HomeFacts =
+        if (facts.verdict == Verdict.UNKNOWN && facts.hint == StatusHint.OPEN_A_3D_APP &&
+            facts.recognised == Fact.YES && allInstalled && !anyAttention
+        ) facts.copy(verdict = Verdict.READY, hint = StatusHint.NONE) else facts
 }

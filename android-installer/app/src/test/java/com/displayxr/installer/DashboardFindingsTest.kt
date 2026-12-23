@@ -83,4 +83,15 @@ class DashboardFindingsTest {
         assertTrue(RunEnd.summary(0, 1, false, runtimePresent = false, runtimeInstalledNow = false, rebootRequired = false)
             .contains("No runtime is installed"))
     }
+
+    @Test
+    fun `a default browser is offered, not refused, when the runtime is newer than the pin`() {
+        assertEquals(true, offerInsteadOfRefuse(Installed.Absent, null, RowStatus.NEWER_INSTALLED))
+        // The owner asked for it, or has it: the refusal and its reason are shown.
+        assertEquals(false, offerInsteadOfRefuse(Installed.Absent, true, RowStatus.NEWER_INSTALLED))
+        assertEquals(false, offerInsteadOfRefuse(Installed.Exact("1.12.0"), null, RowStatus.NEWER_INSTALLED))
+        // A runtime that failed or could not be checked is a real problem.
+        for (st in listOf(RowStatus.FAILED, RowStatus.UNRESOLVED, RowStatus.UPDATE, RowStatus.UP_TO_DATE))
+            assertEquals(false, offerInsteadOfRefuse(Installed.Absent, null, st))
+    }
 }
