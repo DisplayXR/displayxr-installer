@@ -592,13 +592,20 @@ class InstallerViewModel(app: Application) : AndroidViewModel(app) {
                         ConfirmationWatchdog.State.STALLED -> setRow(c) {
                             it.copy(
                                 status = RowStatus.CONFIRM_STALLED,
-                                detail = "Android's confirmation dialog has not appeared. If one is " +
-                                    "open, answer it. Otherwise tap RETRY below to ask for it again.",
+                                detail = "Android has not answered. If one of its dialogs is " +
+                                    "open, answer it. Otherwise tap RETRY below to ask again.",
                             )
                         }
 
                         ConfirmationWatchdog.State.RAISED -> setRow(c) {
                             it.copy(status = RowStatus.INSTALLING, detail = "Confirm the install on screen…")
+                        }
+
+                        ConfirmationWatchdog.State.CHECKING -> setRow(c) {
+                            it.copy(
+                                status = RowStatus.INSTALLING,
+                                detail = "Android is checking and installing it. This can take a minute…",
+                            )
                         }
 
                         else -> Unit
@@ -717,7 +724,7 @@ class InstallerViewModel(app: Application) : AndroidViewModel(app) {
         f.neverConfirmed -> f.message
         f.aborted -> "Cancelled at the Android confirmation dialog. Nothing was changed; run it again to retry."
         f.storageFull -> "${f.message}\n\nFree some space and retry."
-        else -> f.message
+        else -> "Android could not finish this install. Tap Retry.\n\nDetails for support: ${f.message}"
     }
 
     private fun stopRun(why: String) {
@@ -735,7 +742,10 @@ class InstallerViewModel(app: Application) : AndroidViewModel(app) {
      * activity start, so a stalled one is re-raised the moment there is a real
      * foreground activity to start it from.
      */
-    fun onForeground() = ApkInstaller.reraiseIfStalled()
+    fun onForeground() = ApkInstaller.onForeground()
+
+    /** Called when the activity loses the foreground, normally to the confirmation itself. */
+    fun onBackground() = ApkInstaller.onBackground()
 
     // ------------------------------------------------------------- keyguard
 

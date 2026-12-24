@@ -415,6 +415,33 @@
                 </LinearLayout>
             </ScrollView>
 
+            <!-- The restart prompt where an install run ends; the same text as Home's card. -->
+            <LinearLayout
+                android:id="@+id/componentsRebootCard"
+                style="@style/Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:layout_marginTop="8dp"
+                android:layout_marginEnd="16dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/reboot_title"
+                    android:textColor="@color/dxr_error"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/reboot_body"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
             <Button
                 android:id="@+id/installBtn"
                 style="@style/PillButton.Primary"

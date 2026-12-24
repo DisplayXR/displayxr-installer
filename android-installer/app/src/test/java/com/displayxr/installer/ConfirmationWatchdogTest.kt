@@ -116,4 +116,50 @@ class ConfirmationWatchdogTest {
         // the soft deadline was NOT restarted by that ignored retry
         assertEquals(State.STALLED, w.onTick(20_000))
     }
+
+    /**
+     * Lume Pad 2, 2026-12-24: the Browser's dialog was open for more than 20 s. On Install it
+     * closed, this app came back STALLED and asked again at once, the owner accepted the same
+     * session twice, and Android 12 failed it with "Session relinquished".
+     */
+    @Test
+    fun `a dialog that was on screen is never raised again by itself`() {
+        val w = wd()
+        w.onRaised(0)
+        w.onCovered()
+        assertEquals(State.RAISED, w.onTick(60_000))      // open for a minute: not missing
+        w.onUncovered(60_000)
+        assertFalse(w.shouldReraiseOnForeground())
+        assertEquals(State.CHECKING, w.onTick(90_000))
+        assertEquals(State.STALLED, w.onTick(180_000))    // the owner may ask, by hand
+        assertFalse(w.shouldReraiseOnForeground())
+    }
+
+    @Test
+    fun `an accepted install is not abandoned at the hard timeout`() {
+        val w = wd()
+        w.onRaised(0)
+        w.onCovered()
+        w.onUncovered(290_000)
+        assertEquals(State.CHECKING, w.onTick(310_000))
+    }
+
+    @Test
+    fun `an unanswered dialog still ends at the hard timeout`() {
+        val w = wd()
+        w.onRaised(0)
+        w.onCovered()
+        assertEquals(State.GAVE_UP, w.onTick(300_000))
+    }
+
+    /** A dropped dialog: this app stays in front, stalls, and leaving and returning recovers it. */
+    @Test
+    fun `leaving a stalled app does not count as the dialog opening`() {
+        val w = wd()
+        w.onRaised(0)
+        assertEquals(State.STALLED, w.onTick(20_000))
+        w.onCovered()
+        w.onUncovered(30_000)
+        assertTrue(w.shouldReraiseOnForeground())
+    }
 }

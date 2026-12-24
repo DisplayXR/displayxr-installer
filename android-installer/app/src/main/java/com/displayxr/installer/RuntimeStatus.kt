@@ -198,9 +198,11 @@ object HomeStatus {
     /**
      * Whether the "Display over other apps" card belongs under Needs attention. Granted is the
      * only answer that clears it; "not allowed" and "cannot be read" both leave the owner
-     * something to check.
+     * something to check. Before the runtime is installed the setting's list has no DisplayXR
+     * entry to switch on, so there is nothing to ask for yet.
      */
-    fun overlayNeedsAttention(granted: Boolean?): Boolean = granted != true
+    fun overlayNeedsAttention(granted: Boolean?, runtimeInstalled: Boolean): Boolean =
+        runtimeInstalled && granted != true
 
     fun facts(probe: StatusProbe, rebootPending: Boolean, displayServicesPresent: Boolean): HomeFacts {
         val status = (probe as? StatusProbe.Ok)?.status

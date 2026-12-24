@@ -32,6 +32,11 @@ class ConfirmationWatchdog(
      * is what this number exists to make impossible.
      */
     private val hardTimeoutMs: Long = 300_000,
+    /**
+     * How long Android may work on a package after its dialog was answered (Play Protect
+     * scan, a large install) before the owner is offered a retry.
+     */
+    private val checkingTimeoutMs: Long = 120_000,
 ) {
 
     enum class State {
@@ -40,6 +45,13 @@ class ConfirmationWatchdog(
 
         /** The confirmation intent was started; waiting for the owner. */
         RAISED,
+
+        /**
+         * The dialog was on screen and has closed again; Android has not reported yet.
+         * Asking a second time here is harmful: the owner accepts the same session twice,
+         * and Android 12 fails it with "Session relinquished" (Lume Pad 2, 2026-12-24).
+         */
+        CHECKING,
 
         /** No answer within the soft timeout. The owner is told and offered a retry. */
         STALLED,
@@ -54,6 +66,12 @@ class ConfirmationWatchdog(
     var state: State = State.IDLE
         private set
 
+    /** This app is behind the dialog that [onRaised] started. */
+    private var covered = false
+
+    /** That dialog has been on screen at least once, so it was not dropped. */
+    private var seen = false
+
     private var raisedAtMs = 0L
     private var firstRaisedAtMs = 0L
 
@@ -63,6 +81,25 @@ class ConfirmationWatchdog(
         if (state == State.IDLE) firstRaisedAtMs = nowMs
         raisedAtMs = nowMs
         state = State.RAISED
+    }
+
+    /**
+     * This app lost the foreground. Right after a raise that is the dialog opening. Once
+     * STALLED it is not: there the owner is leaving an app that shows no dialog.
+     */
+    fun onCovered() {
+        if (state != State.RAISED && state != State.CHECKING) return
+        covered = true
+        seen = true
+    }
+
+    /** This app is in front again. If the dialog had covered it, the owner has answered. */
+    fun onUncovered(nowMs: Long) {
+        if (!covered) return
+        covered = false
+        if (state != State.RAISED && state != State.CHECKING) return
+        raisedAtMs = nowMs
+        state = State.CHECKING
     }
 
     /**
@@ -83,11 +120,17 @@ class ConfirmationWatchdog(
     /** Advance time. Returns the current state. */
     fun onTick(nowMs: Long): State {
         if (state == State.IDLE || state == State.ANSWERED || state == State.GAVE_UP) return state
+        if (state == State.CHECKING) {
+            // No hard deadline here: Android is working on an accepted install.
+            if (!covered && nowMs - raisedAtMs >= checkingTimeoutMs) state = State.STALLED
+            return state
+        }
         if (nowMs - firstRaisedAtMs >= hardTimeoutMs) {
             state = State.GAVE_UP
             return state
         }
-        if (state == State.RAISED && nowMs - raisedAtMs >= softTimeoutMs) {
+        // A dialog that is on screen is not missing, however long the owner reads it.
+        if (state == State.RAISED && !covered && nowMs - raisedAtMs >= softTimeoutMs) {
             state = State.STALLED
         }
         return state
@@ -97,9 +140,10 @@ class ConfirmationWatchdog(
      * Whether re-raising the intent unprompted is appropriate — i.e. on regaining
      * the foreground.
      *
-     * Only when STALLED. Re-raising from [State.RAISED] would fire every time the
-     * confirmation dialog itself pauses and resumes this activity, which is a
-     * loop, not a recovery.
+     * Only when STALLED, and only when the dialog was never on screen. Re-raising from
+     * [State.RAISED] would fire every time the confirmation dialog itself pauses and
+     * resumes this activity, which is a loop, not a recovery; and re-raising a dialog the
+     * owner has already answered makes them accept the same session twice.
      */
-    fun shouldReraiseOnForeground(): Boolean = state == State.STALLED
+    fun shouldReraiseOnForeground(): Boolean = state == State.STALLED && !seen
 }

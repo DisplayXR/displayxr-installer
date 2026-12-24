@@ -282,8 +282,10 @@ class HomeStatusTest {
 
     @Test
     fun `overlay card leaves Needs attention once granted`() {
-        assertEquals(false, HomeStatus.overlayNeedsAttention(true))
-        assertTrue(HomeStatus.overlayNeedsAttention(false))
-        assertTrue(HomeStatus.overlayNeedsAttention(null))
+        assertEquals(false, HomeStatus.overlayNeedsAttention(true, runtimeInstalled = true))
+        assertTrue(HomeStatus.overlayNeedsAttention(false, runtimeInstalled = true))
+        assertTrue(HomeStatus.overlayNeedsAttention(null, runtimeInstalled = true))
+        // Nothing to switch on before the runtime is there.
+        assertEquals(false, HomeStatus.overlayNeedsAttention(null, runtimeInstalled = false))
     }
 }
