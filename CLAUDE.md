@@ -82,6 +82,8 @@ Prerequisites:
 2. Creates GitHub Release with the input tag
 3. Attaches both artifacts via `softprops/action-gh-release@v2`
 
+**Shipping without the Android zip:** untick `android_zip` (`-f android_zip=false`). The release then has the desktop installers and the Android installer APK, its notes point computer users at `android-bundle-latest`, and that pointer keeps the previous zip. Release the zip later with `build-android-bundle.yml` (`publish=true`): it makes a draft `android-bundle-<date>` release, so the zip can be checked before it is public.
+
 **Not** auto-fired on component releases (would re-publish untested bundles).
 
 ## versions.json — auto-mirrored, do not hand-edit

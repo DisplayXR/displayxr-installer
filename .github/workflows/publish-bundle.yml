@@ -15,6 +15,10 @@ on:
         description: "Mark release as prerelease"
         type: boolean
         default: false
+      android_zip:
+        description: "Build and attach the Android tablet zip. Off = this release has no Android zip; android-bundle-latest keeps the previous one"
+        type: boolean
+        default: true
 
 permissions:
   contents: write   # release job needs it; drift-guard only reads
@@ -432,7 +436,12 @@ jobs:
   # pins as the desktop installers, so one vX release carries every platform. It contains the
   # vendor display-service APKs, exactly like the android-bundle-* releases already published
   # from this public repo. Artifact-verified by its harness, NOT hardware-verified.
+  #
+  # `android_zip` off skips it, so the desktop installers can ship on their own date. The zip
+  # then follows as an android-bundle-* release (build-android-bundle.yml with release_tag,
+  # which makes a draft). The Android installer APK is attached either way.
   build-android-bundle:
+    if: ${{ inputs.android_zip }}
     needs: assert-versions-in-sync
     uses: ./.github/workflows/build-android-bundle.yml
     # LEIALOFT_GITHUB_TOKEN (private services) + the installer signing key it embeds.
@@ -442,6 +451,15 @@ jobs:
 
   release:
     needs: [build-macos, build-windows, build-linux, build-android-installer, build-android-bundle]
+    # A skipped need would skip this job too, so the results are spelled out: every build
+    # succeeded, and the Android zip either succeeded or was left out on purpose.
+    if: >-
+      ${{ !cancelled()
+          && needs.build-macos.result == 'success'
+          && needs.build-windows.result == 'success'
+          && needs.build-linux.result == 'success'
+          && needs.build-android-installer.result == 'success'
+          && needs.build-android-bundle.result == (inputs.android_zip && 'success' || 'skipped') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -489,6 +507,7 @@ jobs:
       # Give the Android zip its platform name next to its siblings. Its own .sha256 names
       # the dated file, so check it first, then drop it: SHA256SUMS below covers the zip.
       - name: Name the Android bundle
+        if: ${{ inputs.android_zip }}
         env:
           TAG: ${{ inputs.tag }}
         run: |
@@ -508,11 +527,25 @@ jobs:
       # here for the UNSIGNED CI exe — /installer-release (Phase 4.5) rewrites that line
       # after it uploads the signed exe, or this file goes stale for the exe.
       - name: Write SHA256SUMS
+        env:
+          ANDROID_ZIP: ${{ inputs.android_zip }}
         run: |
           set -euo pipefail
           cd _out
-          sha256sum DisplayXRBundle-*.pkg DisplayXRBundle-*.exe DisplayXRBundle-*-linux-amd64.tar.gz DisplayXRBundle-*-android-arm64.zip DisplayXR-Installer-*.apk > SHA256SUMS
+          files=(DisplayXRBundle-*.pkg DisplayXRBundle-*.exe DisplayXRBundle-*-linux-amd64.tar.gz)
+          if [ "$ANDROID_ZIP" = true ]; then
+            files+=(DisplayXRBundle-*-android-arm64.zip)
+          fi
+          files+=(DisplayXR-Installer-*.apk)
+          sha256sum "${files[@]}" > SHA256SUMS
           cat SHA256SUMS
+
+      # bundle.md tells a computer user to take the Android zip from this release's assets.
+      # Without a zip here, that paragraph points at the rolling android-bundle-latest instead.
+      - name: Write the release notes header
+        env:
+          ANDROID_ZIP: ${{ inputs.android_zip }}
+        run: bash scripts/bundle-notes.sh "$ANDROID_ZIP" > _notes.md
 
       # The org ruleset "Release tags: admin + publish bot only" (2026-12-07) refuses a v* tag
       # created with GITHUB_TOKEN: the release step failed at "Finalizing release" with "Cannot
@@ -542,19 +575,20 @@ jobs:
           target_commitish: ${{ github.sha }}
           # The tablet owner's instructions go FIRST (the generated changelog follows):
           # most people opening a release page want "how do I install this", not the diff.
-          body_path: .github/release-notes/bundle.md
+          body_path: _notes.md
           generate_release_notes: true
           # No .apk.sha256 on the release: GitHub shows every asset's SHA-256 and Android
           # verifies the signing key, so the extra file only confused readers (2026-10-02).
           # It is still produced and checked between jobs above.
           # Keep comments OUTSIDE the block scalar below: inside `files: |` a `#` line is
           # literal text, so softprops reads it as a file pattern and fail_on_unmatched_files
-          # fails the release (bundle v2.5.5, run 37108074486).
+          # fails the release (bundle v2.5.5, run 37108074486). Without the Android zip its line
+          # is empty, and softprops drops empty lines.
           files: |
             _out/DisplayXRBundle-*.pkg
             _out/DisplayXRBundle-*.exe
             _out/DisplayXRBundle-*-linux-amd64.tar.gz
-            _out/DisplayXRBundle-*-android-arm64.zip
+            ${{ inputs.android_zip && '_out/DisplayXRBundle-*-android-arm64.zip' || '' }}
             _out/DisplayXR-Installer-*.apk
             _out/SHA256SUMS
           fail_on_unmatched_files: true
@@ -565,7 +599,7 @@ jobs:
       # explicitly.
       # Prereleases leave it alone.
       - name: Re-point android-bundle-latest
-        if: ${{ !inputs.prerelease }}
+        if: ${{ !inputs.prerelease && inputs.android_zip }}
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
