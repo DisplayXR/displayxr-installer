@@ -197,10 +197,16 @@ object ApkInstaller {
      * the dialog itself pauses and resumes this activity and re-raising there
      * would be a loop rather than a recovery.
      */
-    fun reraiseIfStalled() {
+    fun onForeground() {
         val p = active ?: return
+        p.watchdog.onUncovered(SystemClock.elapsedRealtime())
         if (!p.watchdog.shouldReraiseOnForeground()) return
         p.confirmIntent?.let { raise(it) }
+    }
+
+    /** The activity lost the foreground: right after a raise, that is Android's dialog. */
+    fun onBackground() {
+        active?.watchdog?.onCovered()
     }
 
     /**

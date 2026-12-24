@@ -63,44 +63,32 @@
 
     <string name="services_title">Display services update needed</string>
 
-    <string name="reboot_title">Reboot the tablet now — it is not optional</string>
-    <string name="reboot_body">The display services were updated. Until the tablet restarts, the
-        display\'s lens controller can be left not answering: every app weaves and tracks your face,
-        everything reports 3D, and the glass stays flat 2D. Hold the power button → Restart. After
-        the restart, UNLOCK the tablet before opening any app.</string>
+    <string name="reboot_title">Restart the tablet to finish</string>
+    <string name="reboot_body">The display services were updated, and 3D may stay flat until the tablet restarts.
+        Hold the power button, then tap Restart. Unlock the tablet before you open an app.</string>
 
     <string name="unknown_sources_title">One permission first</string>
     <string name="unknown_sources_body">Android will not let this app install anything until you
         allow it to install unknown apps. Nothing can be pre-granted here — Android requires the
         owner of the device to turn it on by hand.</string>
 
-    <string name="overlay_title">Grant “Display over other apps” to the runtime</string>
-    <string name="overlay_body">This one cannot be granted by an installer: SYSTEM_ALERT_WINDOW is
-        an app-op, never granted at install and dropped by any uninstall+reinstall. Without it,
-        see-through apps render on a BLACK background while 3D and weaving keep working — so it
-        reads as a content bug rather than a missing permission.</string>
+    <string name="overlay_title">Allow “Display over other apps” for DisplayXR</string>
+    <string name="overlay_body">See-through 3D apps need it; without it they show a black background. Tap the button,
+        find DisplayXR in the list and switch it on.</string>
     <string name="overlay_granted">Granted. Nothing more to do here.</string>
 
     <!-- Everything below is the honest half of this app: the steps it CANNOT
          perform. Each line names the failure that follows from skipping it,
          because the version that only listed the steps was not acted on. -->
-    <string name="not_automated_title">What this installer does NOT do</string>
-    <string name="not_automated_body">• Each package is confirmed by Android separately. One tap
-        here is still N confirmations — only a device owner or a privileged system app can install
-        silently, and this is neither. On a 3D tablet the two display services appear as \"an update
-        to this built-in application\"; that is expected.\n\n• It cannot reboot the tablet. When the
-        display services changed you MUST restart it yourself — skipping that can leave the glass
-        flat 2D while every app reports 3D.\n\n• It cannot grant
-        CAMERA to DXR Splat Viewer or DXR Avatar. Accept the prompt on their first launch, otherwise they
-        open on a consent dialog instead of content.\n\n• After a reboot, UNLOCK the tablet before
-        opening any app. Launching a demo at the lockscreen crashes DXR Model Viewer and DXR Splat Viewer
-        (displayxr-runtime#1358).\n\n• If an app was installed from a build signed with a different
-        key, Android refuses the upgrade. This installer reports that rather than wiping the app’s
-        data behind your back; uninstall that one app and run again.</string>
+    <string name="not_automated_title">Good to know</string>
+    <string name="not_automated_body">• Android asks you to confirm each app. On a 3D tablet the two display services appear
+        as \"an update to this built-in application\"; that is expected.\n\n• When the display
+        services were updated, restart the tablet yourself. Until then 3D can stay flat.\n\n• DXR Splat
+        Viewer and DXR Avatar ask for the camera when you first open them. Tap Allow.\n\n• After a
+        restart, unlock the tablet before you open an app.\n\n• If Android refuses to update an app
+        because it came from a different source, uninstall that app and install it again here. Its own
+        data is lost.</string>
 
-    <string name="footer_launch_once">The runtime is launched once automatically right after it
-        installs. That single launch is what registers its OpenXRRuntimeBroker ContentProvider —
-        until it happens, Android\'s FLAG_STOPPED keeps the provider unresolvable and every OpenXR
-        app dies at instance creation with XR_ERROR_RUNTIME_UNAVAILABLE. Nothing clears it at boot,
-        and it is the most common virgin-install failure.</string>
+    <string name="footer_launch_once">DisplayXR opens once by itself after it is installed. That is expected: 3D apps
+        cannot find it before that.</string>
 </resources>

@@ -137,6 +137,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         if (Foreground.activity === this) Foreground.activity = null
+        // A rotation pauses this activity too, and nothing covers it then.
+        if (!isChangingConfigurations) vm.onBackground()
         super.onPause()
     }
 
@@ -146,6 +148,9 @@ class MainActivity : AppCompatActivity() {
         ui.errorCard.visibility = if (s.globalError == null) View.GONE else View.VISIBLE
         ui.errorText.text = s.globalError.orEmpty()
         ui.rebootCard.visibility = if (s.rebootRequired) View.VISIBLE else View.GONE
+        // The same card where the run ends: a restart is easy to miss on the other tab.
+        ui.componentsRebootCard.visibility =
+            if (s.rebootRequired && s.phase != Phase.RUNNING) View.VISIBLE else View.GONE
         ui.licensesBtn.visibility = if (s.serviceLicenses.isNotEmpty()) View.VISIBLE else View.GONE
 
         // The services card: DisplayXR is (or will be) installed, but on display services
@@ -499,7 +504,7 @@ class MainActivity : AppCompatActivity() {
         RowStatus.DOWNLOADING ->
             "Downloading…" to R.color.dxr_accent
         RowStatus.INSTALLING -> "Installing — confirm on screen" to R.color.dxr_accent
-        RowStatus.CONFIRM_STALLED -> "Waiting — no confirmation appeared" to R.color.dxr_warn
+        RowStatus.CONFIRM_STALLED -> "Waiting for Android" to R.color.dxr_warn
         RowStatus.DONE -> "Installed" to R.color.dxr_ok
         RowStatus.FAILED -> "Failed" to R.color.dxr_error
     }
@@ -509,16 +514,16 @@ class MainActivity : AppCompatActivity() {
         ui.unknownSourcesCard.visibility = if (canInstall) View.GONE else View.VISIBLE
 
         val granted = vm.runtimeOverlayGranted()
+        val runtimeInstalled = ApkInstaller.installed(this, Catalog.runtime) != Installed.Absent
         // Granted = nothing left to do, so the card leaves Needs attention altogether.
-        ui.overlayCard.visibility = if (HomeStatus.overlayNeedsAttention(granted)) View.VISIBLE else View.GONE
+        ui.overlayCard.visibility = if (HomeStatus.overlayNeedsAttention(granted, runtimeInstalled)) View.VISIBLE else View.GONE
         ui.overlayState.text = when (granted) {
             true -> getString(R.string.overlay_granted)
-            false -> "Not allowed yet — see-through apps will render on black."
+            false -> "Not allowed yet."
             // Reading another package's app-op needs a privileged permission this
             // app does not have and should not ask for, so on most devices the
             // honest answer is "look at the switch yourself".
-            null -> "This installer cannot read another app's app-op, so it cannot tell you " +
-                "whether this is already on. Open the screen and look."
+            null -> "This app cannot see whether it is already on. Open the setting and look."
         }
     }
 
