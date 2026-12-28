@@ -61,13 +61,17 @@ object RebootTracker {
         return BootId(count, System.currentTimeMillis() - SystemClock.elapsedRealtime())
     }
 
+    /**
+     * Written with commit(), not apply(): this is recorded in the middle of a run, and it has
+     * to survive the app being killed right after. Call off the main thread.
+     */
     fun markPending(context: Context) {
         val b = currentBoot(context)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean(K_SET, true)
             .putInt(K_COUNT, b.bootCount ?: -1)
             .putLong(K_EPOCH, b.bootEpochMs ?: -1L)
-            .apply()
+            .commit()
     }
 
     /** True while a recorded reboot is outstanding; forgets it once a reboot is seen. */

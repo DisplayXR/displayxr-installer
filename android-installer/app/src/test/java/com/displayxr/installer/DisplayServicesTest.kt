@@ -310,6 +310,61 @@ class DisplayServicesTest {
         assertTrue(w.contains("installed 0.8.20"))
         assertTrue(w.contains("CNSDK 0.10.69"))
     }
+
+    // ---- one service updated, the other not (issue #169) ----------------------------------
+
+    private val names = mapOf(
+        DisplayServices.DEVICE_SERVICE to "Leia DisplayConfig",
+        DisplayServices.HEADTRACKING to "Leia FaceTracking",
+    )
+    private val half = factory + (DisplayServices.DEVICE_SERVICE to current.getValue(DisplayServices.DEVICE_SERVICE))
+
+    private fun warns(installed: Map<String, Installed>, fixable: Boolean = true) =
+        DisplayServices.warnBeforeRun(DisplayServices.staleServices(installed, tag, parse()), fixable)
+
+    @Test
+    fun `before a run the red card shows for one old service, not for two`() {
+        assertFalse("both old, nothing tried yet", warns(factory))
+        assertTrue("head tracking old", warns(half))
+        assertTrue(
+            "device-service old",
+            warns(factory + (DisplayServices.HEADTRACKING to current.getValue(DisplayServices.HEADTRACKING))),
+        )
+        assertFalse("both current", warns(current))
+    }
+
+    @Test
+    fun `when a run cannot fix it the red card shows for any old service, never for current ones`() {
+        assertTrue(warns(factory, fixable = false))
+        assertTrue(warns(half, fixable = false))
+        assertFalse(warns(current, fixable = false))
+    }
+
+    @Test
+    fun `the warning for one old service names only that one, also as Android does`() {
+        val w = DisplayServices.staleWarning(listOf(DisplayServices.HEADTRACKING), half, tag, names)
+        assertTrue(w, w.contains("Head-tracking service, shown by Android as “Leia FaceTracking”: installed 0.8.20"))
+        assertFalse(w, w.contains("DisplayConfig"))
+    }
+
+    @Test
+    fun `Home gives one number while the services match and both when they differ`() {
+        assertEquals("display services 0.10.69", DisplayServices.installedLine(current, names))
+        assertEquals("Leia DisplayConfig 0.10.69 · Leia FaceTracking 0.8.20", DisplayServices.installedLine(half, names))
+        // The factory pair differs as well.
+        assertEquals("Leia DisplayConfig 0.8.29 · Leia FaceTracking 0.8.20", DisplayServices.installedLine(factory, names))
+    }
+
+    @Test
+    fun `Home names a missing head-tracking service, and says nothing without device-service`() {
+        val missing = current + (DisplayServices.HEADTRACKING to Installed.Absent)
+        assertEquals(
+            "Leia DisplayConfig 0.10.69 · Head-tracking service not installed",
+            DisplayServices.installedLine(missing, names - DisplayServices.HEADTRACKING),
+        )
+        assertNull(DisplayServices.installedLine(emptyMap(), names))
+        assertNull(DisplayServices.installedLine(current + (DisplayServices.DEVICE_SERVICE to Installed.Absent), names))
+    }
 }
 
 /**

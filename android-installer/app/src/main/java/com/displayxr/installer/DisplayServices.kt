@@ -338,10 +338,48 @@ object DisplayServices {
         }
     }
 
+    /**
+     * Whether [staleServices] is worth the red card BEFORE a run. Pure.
+     *
+     *  - Nothing stale: never.
+     *  - A run cannot fix it ([fixable] false: no manifest, or a refused row): yes.
+     *  - Only PART of the pair is stale: yes. That is a run that was cut short, or a declined
+     *    prompt, and the tablet looks updated while 3D is not right (issue #169).
+     *  - All of them stale, and a run can fix it: no. The rows already say "Update available",
+     *    and a red card would read as a failure before anything has been tried.
+     */
+    fun warnBeforeRun(stale: List<String>, fixable: Boolean): Boolean =
+        stale.isNotEmpty() && (!fixable || stale.size < SERVICE_ORDER.size)
+
+    /**
+     * The services' part of Home's subtitle, or null when device-service is not there to
+     * read. One number while the pair matches; both, by the names Android's own prompt uses
+     * ([androidNames]), when it does not: the first service's version alone hid an old
+     * second one (issue #169).
+     */
+    fun installedLine(installed: Map<String, Installed>, androidNames: Map<String, String> = emptyMap()): String? {
+        val core = installed[DEVICE_SERVICE] ?: return null
+        if (core is Installed.Absent) return null
+        val ht = installed[HEADTRACKING] ?: return "display services ${core.label()}"
+        val match = if (core is Installed.Exact && ht is Installed.Exact) Versions.same(core.version, ht.version) else core == ht
+        if (match) return "display services ${core.label()}"
+        return listOf(DEVICE_SERVICE to core, HEADTRACKING to ht)
+            .joinToString(" · ") { (pkg, i) -> "${androidNames[pkg] ?: displayName(pkg)} ${i.label()}" }
+    }
+
+    /** Our name, plus the one Android's install prompt shows, so that the owner recognises it. */
+    private fun nameWithPrompt(pkg: String, androidNames: Map<String, String>): String =
+        displayName(pkg) + (androidNames[pkg]?.let { ", shown by Android as “$it”" } ?: "")
+
     /** The one sentence that must appear whenever [staleServices] is non-empty. */
-    fun staleWarning(stale: List<String>, installed: Map<String, Installed>, pinnedTag: String): String =
+    fun staleWarning(
+        stale: List<String>,
+        installed: Map<String, Installed>,
+        pinnedTag: String,
+        androidNames: Map<String, String> = emptyMap(),
+    ): String =
         "3D WILL NOT WORK CORRECTLY on this tablet until its display services are updated. " +
-            stale.joinToString("; ") { "${displayName(it)}: installed ${(installed[it] ?: Installed.Absent).label()}" } +
+            stale.joinToString("; ") { "${nameWithPrompt(it, androidNames)}: installed ${(installed[it] ?: Installed.Absent).label()}" } +
             " — DisplayXR needs CNSDK ${Versions.strip(pinnedTag)}. On older services content stays 2D, " +
             "vertical parallax is inverted and apps can freeze. Make sure the tablet is online, tap " +
             "Check again, then Install / update."

@@ -359,6 +359,15 @@ object ApkInstaller {
         }
     }
 
+    /** The name Android itself shows for [packageName], as in its install prompt; null when absent. */
+    fun androidName(context: Context, packageName: String): String? = try {
+        val pm = context.packageManager
+        pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString()
+            .takeIf { it.isNotBlank() && it != packageName }
+    } catch (e: PackageManager.NameNotFoundException) {
+        null
+    }
+
     // --------------------------------------------------------------- install
 
     /**

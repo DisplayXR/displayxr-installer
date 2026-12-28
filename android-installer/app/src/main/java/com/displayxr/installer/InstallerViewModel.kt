@@ -166,13 +166,10 @@ class InstallerViewModel(app: Application) : AndroidViewModel(app) {
 
             applyOptInGates()
             _state.update { it.copy(phase = Phase.READY, summary = plannedSummary()) }
-            // Before a run the card is only raised when this run CANNOT fix it (the
-            // manifest is unreachable, or a service row is refused): a plain "Update
-            // available" row is already the message, and a red card on top of it would
-            // read as a failure before anything has been tried.
+            // Not for every old service: DisplayServices.warnBeforeRun has the rule.
             val rows = _state.value.rows.filter { Catalog.isService(it.component) }
             val fixable = rows.all { it.status in PLANNED_STATUSES || it.status == RowStatus.UP_TO_DATE }
-            _state.update { it.copy(servicesWarning = if (fixable) null else servicesWarning()) }
+            _state.update { it.copy(servicesWarning = servicesWarning { stale -> DisplayServices.warnBeforeRun(stale, fixable) }) }
         }
     }
 
@@ -216,16 +213,19 @@ class InstallerViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * The "3D will not work correctly" sentence, or null when the services on this
      * tablet are at (or past) the pin. Reads the INSTALLED versions fresh, so after a
-     * run it reflects what actually happened, not what was planned.
+     * run it reflects what actually happened, not what was planned. [worthIt] can hold the
+     * sentence back for a given set of stale services.
      */
-    private fun servicesWarning(): String? {
+    private fun servicesWarning(worthIt: (List<String>) -> Boolean = { true }): String? {
         if (!targetDevice) return null
         val pin = servicesPin ?: return null
         val installed = DisplayServices.SERVICE_ORDER.associateWith {
             ApkInstaller.installed(ctx, Catalog.serviceComponent(it, null))
         }
         val stale = DisplayServices.staleServices(installed, pin, manifest)
-        return if (stale.isEmpty()) null else DisplayServices.staleWarning(stale, installed, pin)
+        if (stale.isEmpty() || !worthIt(stale)) return null
+        val names = stale.mapNotNull { p -> ApkInstaller.androidName(ctx, p)?.let { p to it } }.toMap()
+        return DisplayServices.staleWarning(stale, installed, pin, names)
     }
 
     /**
@@ -447,7 +447,8 @@ class InstallerViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
 
-        _state.update { it.copy(phase = Phase.RUNNING, globalError = null, summary = "Working…") }
+        // The services card is about the state before this run; every end of a run reads it again.
+        _state.update { it.copy(phase = Phase.RUNNING, globalError = null, servicesWarning = null, summary = "Working…") }
 
         viewModelScope.launch(Dispatchers.IO) {
             var installedCount = 0
@@ -613,6 +614,19 @@ class InstallerViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 apk.delete()
 
+                // See rebootRequired on UiState. A service replaced under a running system
+                // can leave the lens-controller HAL wedged: every app weaves and tracks, the
+                // runtime and the SDK both report 3D on, and the glass stays flat 2D until a
+                // reboot power-cycles the HAL (android-bundle/INSTALL.md, "Reboot. It is not
+                // optional"). On success only: a service that did not change needs no reboot.
+                // Stored BEFORE the wait below, which has no time limit: an owner who closes
+                // this app on Android's "App installed" screen still gets the reminder. Asked
+                // for only once the run has ended (UiState.restartDue).
+                if (svc != null && outcome is InstallOutcome.Success) {
+                    RebootTracker.markPending(ctx)
+                    _state.update { it.copy(rebootRequired = true) }
+                }
+
                 // Serialise on the screen, not only on the session. On the NP02J a
                 // built-in-app update ends on Android's "App installed — DONE / OPEN"
                 // screen, which stays on top of this app; raising the next confirmation
@@ -630,17 +644,6 @@ class InstallerViewModel(app: Application) : AndroidViewModel(app) {
                                 installed = ApkInstaller.installed(ctx, c),
                                 detail = if (svc != null) "Installed. Reboot when the run finishes." else "Installed.",
                             )
-                        }
-                        // See rebootRequired on UiState. A service replaced under a
-                        // running system can leave the lens-controller HAL wedged:
-                        // every app weaves and tracks, the runtime and the SDK both
-                        // report 3D on, and the glass stays flat 2D until a reboot
-                        // power-cycles the HAL (android-bundle/INSTALL.md, "Reboot.
-                        // It is not optional"). Set here, on success only — a
-                        // service that did not change needs no reboot.
-                        if (svc != null) {
-                            RebootTracker.markPending(ctx)
-                            _state.update { it.copy(rebootRequired = true) }
                         }
                         if (c.id == "runtime") runtimeInstalledNow = true
                     }
@@ -728,7 +731,8 @@ class InstallerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun stopRun(why: String) {
-        _state.update { it.copy(phase = Phase.FINISHED, globalError = why, summary = "Stopped.") }
+        val warning = servicesWarning()
+        _state.update { it.copy(phase = Phase.FINISHED, globalError = why, servicesWarning = warning, summary = "Stopped.") }
     }
 
     // ----------------------------------------------- confirmation plumbing
