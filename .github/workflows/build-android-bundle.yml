@@ -501,8 +501,12 @@ jobs:
           # versions.json cnsdk_services v0.10.129, leia-plugin v2.31.9); measured by hand: 14x in
           # the v2.76.10 Leia APK's libdxrp050_leia_cnsdk.so, 0x in v2.76.9's (which carries
           # 0.10.126+232.e4458ec 14x); cross-check 1 ties it to the APK stamp.
+          # 2026-12-28: CNSDK marker moved to 0.10.133+237.cbb151b (runtime v2.78.1 stamps it,
+          # versions.json cnsdk_services v0.10.133, leia-plugin v2.31.10); measured by hand: 14x in
+          # the v2.78.1 Leia APK's libdxrp050_leia_cnsdk.so, 0x in v2.78.0's (which carries
+          # 0.10.129+235.5a2a2d6 14x); cross-check 1 ties it to the APK stamp.
           printf '%s\n' \
-            'PLUGIN_EMBEDS cnsdk-android-0.10.129+235.5a2a2d6' \
+            'PLUGIN_EMBEDS cnsdk-android-0.10.133+237.cbb151b' \
             'PLUGIN_EMBEDS get_last_frame_dropped_cnsdk' \
             'PLUGIN_EMBEDS request_display_mode_cnsdk' \
             'PLUGIN_EMBEDS leia_cnsdk_set_display_mode_3d' \
