@@ -192,7 +192,7 @@ fi
 
 echo
 echo "== verifying (what is actually installed, stamps read from the installed APKs) =="
-bash "$(dirname "$0")/audit-device.sh" || echo "  WARN: the audit found a pairing problem - read the lines above before shipping."
+bash scripts/audit-device.sh || echo "  WARN: the audit found a pairing problem - read the lines above before shipping."
 echo
 if [ "$fail" -eq 0 ]; then
     echo "All installs succeeded. REBOOT THE TABLET, then open the DisplayXR app first."
