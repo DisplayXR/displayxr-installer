@@ -147,10 +147,9 @@ class MainActivity : AppCompatActivity() {
     private fun render(s: UiState) {
         ui.errorCard.visibility = if (s.globalError == null) View.GONE else View.VISIBLE
         ui.errorText.text = s.globalError.orEmpty()
-        ui.rebootCard.visibility = if (s.rebootRequired) View.VISIBLE else View.GONE
+        ui.rebootCard.visibility = if (s.restartDue) View.VISIBLE else View.GONE
         // The same card where the run ends: a restart is easy to miss on the other tab.
-        ui.componentsRebootCard.visibility =
-            if (s.rebootRequired && s.phase != Phase.RUNNING) View.VISIBLE else View.GONE
+        ui.componentsRebootCard.visibility = if (s.restartDue) View.VISIBLE else View.GONE
         ui.licensesBtn.visibility = if (s.serviceLicenses.isNotEmpty()) View.VISIBLE else View.GONE
 
         // The services card: DisplayXR is (or will be) installed, but on display services
@@ -222,11 +221,17 @@ class MainActivity : AppCompatActivity() {
 
     // ----------------------------------------------------------------- Home
 
+    /** What Android calls the display services in its install prompt. Does not change while we run. */
+    private val serviceNames: Map<String, String> by lazy {
+        DisplayServices.SERVICE_ORDER.mapNotNull { p -> ApkInstaller.androidName(this, p)?.let { p to it } }.toMap()
+    }
+
     private fun renderHome(s: UiState, anyAttention: Boolean) {
         val facts = HomeStatus.withReadiness(
-            HomeStatus.facts(s.runtimeStatus, s.rebootRequired, s.targetDevice),
+            HomeStatus.facts(s.runtimeStatus, s.restartDue, s.targetDevice),
             allInstalled = ComponentsModel.allInstalled(s.rows),
-            anyAttention = anyAttention,
+            // A restart that is not asked for yet (a run is going on) still rules out "Ready".
+            anyAttention = anyAttention || s.rebootRequired,
         )
 
         val (title, color) = when (facts.verdict) {
@@ -240,11 +245,12 @@ class MainActivity : AppCompatActivity() {
         ui.verdictTitle.setTextColor(ContextCompat.getColor(this, color))
 
         val model = Build.MODEL ?: "This device"
-        val services = s.rows.firstOrNull { it.component.packageName == DisplayServices.DEVICE_SERVICE }?.installed
+        val services = s.rows.filter { Catalog.isService(it.component) }
+            .associate { it.component.packageName to it.installed }
+        val line = DisplayServices.installedLine(services, serviceNames)
         ui.verdictSubtitle.text = when {
-            services != null && services !is Installed.Absent ->
-                getString(R.string.subtitle_services, model, services.label())
-            s.targetDevice -> getString(R.string.subtitle_services, model, "not read yet")
+            line != null -> getString(R.string.subtitle_services, model, line)
+            s.targetDevice -> getString(R.string.subtitle_services, model, "display services not read yet")
             else -> getString(R.string.subtitle_no_services, model)
         }
 
@@ -288,7 +294,7 @@ class MainActivity : AppCompatActivity() {
         s.rows.filter { ComponentsModel.needsAttention(it) }
 
     private fun anyAttention(s: UiState): Boolean =
-        s.globalError != null || s.rebootRequired || s.servicesWarning != null ||
+        s.globalError != null || s.restartDue || s.servicesWarning != null ||
             !packageManager.canRequestPackageInstalls() || attentionRows(s).isNotEmpty() ||
             ui.runtimeLaunchBtn.visibility == View.VISIBLE || ui.overlayCard.visibility == View.VISIBLE
 

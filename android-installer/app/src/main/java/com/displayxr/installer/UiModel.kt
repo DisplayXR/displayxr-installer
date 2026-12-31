@@ -90,7 +90,7 @@ data class UiState(
     val awaitingUnlock: Boolean = false,
     /**
      * Set once any display service has been installed in this run, and the owner must
-     * then reboot. Skipping it is invisible: the display service is replaced under a
+     * then reboot (when the run has ended: [restartDue]). Skipping it is invisible: the display service is replaced under a
      * running system, the lens-controller HAL can be left writing 3D commands the
      * controller never answers, and every app weaves and tracks while the glass stays
      * flat 2D (android-bundle/INSTALL.md, "Reboot. It is not optional"). Sticky for the
@@ -113,7 +113,15 @@ data class UiState(
     val serviceLicenses: List<LicenseFile> = emptyList(),
     /** The runtime's status provider, as last asked (Home's facts). */
     val runtimeStatus: StatusProbe = StatusProbe.NotChecked,
-)
+) {
+    /**
+     * Whether to ASK for the restart now: one is outstanding and no run is going on. In the
+     * middle of a run the second display service may still be waiting, and whoever restarts
+     * there ends with a mismatched pair (issue #169). [rebootRequired] itself is set and
+     * stored from the first service on, so a run that is cut short still brings this back.
+     */
+    val restartDue: Boolean get() = rebootRequired && phase != Phase.RUNNING
+}
 
 /**
  * What the run intends to do with a component.

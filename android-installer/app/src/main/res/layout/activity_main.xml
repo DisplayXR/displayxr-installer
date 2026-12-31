@@ -134,36 +134,11 @@
                         android:text="@string/btn_retry" />
                 </LinearLayout>
 
-                <!-- Shown once a display service has been installed (3D tablets only). A reboot is the one post-install step
-                     whose omission is invisible: everything reports 3D while the glass
-                     stays 2D. So it is a card at the top, not a line in a row. -->
-                <LinearLayout
-                    android:id="@+id/rebootCard"
-                    style="@style/Card"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:visibility="gone">
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="@string/reboot_title"
-                        android:textColor="@color/dxr_error"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:text="@string/reboot_body"
-                        android:textSize="13sp" />
-                </LinearLayout>
-
                 <!-- The display services on this tablet are older than the pin: DisplayXR runs,
                      but content stays 2D, vertical parallax is inverted and apps can freeze. Raised
                      when this run cannot fix it (the services host is unreachable) and after any run
-                     that ends in that state, so a factory core never reads as "done". -->
+                     that ends in that state, so a factory core never reads as "done".
+                     Above the restart card: update the old service first, then restart once. -->
                 <LinearLayout
                     android:id="@+id/servicesCard"
                     style="@style/Card"
@@ -192,6 +167,32 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
                         android:text="@string/btn_check_again" />
+                </LinearLayout>
+
+                <!-- Shown once a display service has been installed (3D tablets only). A reboot is the one post-install step
+                     whose omission is invisible: everything reports 3D while the glass
+                     stays 2D. So it is a card at the top, not a line in a row. -->
+                <LinearLayout
+                    android:id="@+id/rebootCard"
+                    style="@style/Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/reboot_title"
+                        android:textColor="@color/dxr_error"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="@string/reboot_body"
+                        android:textSize="13sp" />
                 </LinearLayout>
 
                 <LinearLayout

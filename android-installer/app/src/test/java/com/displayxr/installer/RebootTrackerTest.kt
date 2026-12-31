@@ -29,4 +29,23 @@ class RebootTrackerTest {
         assertTrue(RebootTracker.stillPending(BootId(null, null), BootId(3, 100)))
         assertTrue(RebootTracker.stillPending(BootId(3, null), BootId(null, 100)))
     }
+
+    @Test
+    fun `the restart is not asked for while a run is going on`() {
+        // The second display service may still be waiting: a restart here leaves half a pair (#169).
+        assertFalse(UiState(phase = Phase.RUNNING, rebootRequired = true).restartDue)
+    }
+
+    @Test
+    fun `the restart is asked for once the run has ended, and at the next start`() {
+        // A run that was cut short comes back as IDLE with the stored reminder.
+        for (p in Phase.values().filter { it != Phase.RUNNING }) {
+            assertTrue(p.name, UiState(phase = p, rebootRequired = true).restartDue)
+        }
+    }
+
+    @Test
+    fun `without a changed service no restart is asked for`() {
+        for (p in Phase.values()) assertFalse(p.name, UiState(phase = p).restartDue)
+    }
 }

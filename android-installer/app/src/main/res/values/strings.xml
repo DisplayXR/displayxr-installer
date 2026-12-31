@@ -30,7 +30,7 @@
     <string name="attention_title">Needs attention</string>
     <string name="attention_none">Nothing needs your attention.</string>
     <string name="btn_check_setup">Check my setup</string>
-    <string name="subtitle_services">%1$s · display services %2$s</string>
+    <string name="subtitle_services">%1$s · %2$s</string>
     <string name="subtitle_no_services">%1$s</string>
 
     <!-- Components -->

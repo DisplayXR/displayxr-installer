@@ -102,8 +102,10 @@ decides it (`servicePlannedStatus`, JVM-tested).
 **When they cannot be updated.** If the manifest is unreachable, both rows stay on screen: *"Display
 services update needed — could not download it (<why>). Check the tablet's connection, then tap Check
 again."* (unless the installed build already matches the pin, in which case there is nothing to
-fetch). Whenever the installed services are older than the pin and this run cannot fix it — and after
-**any** run that ends in that state — a red card says **3D will not work correctly until the display
+fetch). A red card shows when the installed services are older than the pin and this run cannot fix it,
+when only **one** of the two is older (a run that was cut short, or a declined prompt), and after
+**any** run that ends with an old service. With both old and nothing tried yet, the rows' *Update
+available* is enough. The card says **3D will not work correctly until the display
 services are updated**, and the run's summary starts with *NOT READY*. Read back from the device, not
 from the run's bookkeeping, so a run that installed everything else never reads as done on a factory
 core. Staleness uses versionCode when the manifest is known; without it, the versionName is compared
@@ -111,11 +113,17 @@ with the tag (for these packages it is the CNSDK release, e.g. 0.8.29 vs 0.10.69
 is acceptable only because this verdict produces a warning and never skips, removes or downgrades
 anything.
 
-**The reboot.** When a service actually changed, a red card stays at the top: *Reboot the tablet now
+**Two services, two versions.** Home shows one number while they match. When they differ it names
+both, as Android does in its install prompt (*Leia DisplayConfig*, *Leia FaceTracking*).
+
+**The reboot.** When a service actually changed, a red card appears **once the run has ended** (a
+restart in the middle leaves the second service old, #169) and stays at the top: *Reboot the tablet now
 — it is not optional.* Skipping it is invisible — the lens-controller HAL can be left not answering,
 every app weaves and tracks, everything reports 3D, and the glass stays 2D
 (`../android-bundle/INSTALL.md`, "Reboot. It is not optional"). An app cannot reboot a tablet, so it
 tells the owner, and keeps telling them (across relaunches) until the tablet has actually rebooted.
+The reminder is stored as soon as the first service is installed, so it also comes back when the app
+is closed in the middle of a run.
 
 **Licences.** The services statically link libzmq (modified LGPLv3, whose static-link exception still
 requires the notice to accompany the binary), Eigen (MPL-2.0) and Apache-2.0 components. The four
